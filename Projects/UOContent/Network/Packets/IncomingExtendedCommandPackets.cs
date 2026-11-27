@@ -367,7 +367,7 @@ public static partial class IncomingExtendedCommandPackets
         {
             var m = World.FindMobile(s);
 
-            if (m != null && from.CanSee(m) && Utility.InUpdateRange(from.Location, m.Location))
+            if (m != null && from.CanSee(m) && Utility.InViewRange(from, m.Location))
             {
                 m.SendPropertiesTo(state);
             }
@@ -377,7 +377,7 @@ public static partial class IncomingExtendedCommandPackets
             var item = World.FindItem(s);
 
             if (item?.Deleted == false && from.CanSee(item) &&
-                Utility.InUpdateRange(from.Location, item.GetWorldLocation()))
+                from.InRange(item.GetWorldLocation(), item.GetViewRange(from)))
             {
                 item.SendPropertiesTo(state);
             }

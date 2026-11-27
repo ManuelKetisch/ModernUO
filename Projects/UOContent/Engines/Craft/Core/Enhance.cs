@@ -58,9 +58,9 @@ namespace Server.Engines.Craft
                 return EnhanceResult.None;
             }
 
-            var craftItem = craftSystem.CraftItems.SearchFor(item.GetType());
+            var craftItem = craftSystem.SearchForItem(item);
 
-            if (craftItem == null || craftItem.Resources.Count == 0)
+            if (craftItem == null || craftItem.Resources.Count == 0 || !craftItem.CanEnhance || craftItem.IsStaleDataDriven())
             {
                 return EnhanceResult.BadItem;
             }

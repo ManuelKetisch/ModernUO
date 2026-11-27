@@ -7,7 +7,9 @@ using Server.ContextMenus;
 using Server.Engines.BioEngineering;
 using Server.Engines.CannedEvil;
 using Server.Engines.ConPVP;
+using Server.Engines.DataDriven;
 using Server.Engines.MLQuests;
+using Server.Engines.ModernProtocol;
 using Server.Engines.PetProgression;
 using Server.Engines.Quests.Doom;
 using Server.Engines.Quests.Haven;
@@ -2089,6 +2091,8 @@ namespace Server.Mobiles
             ReceivedHonorContext?.OnTargetDamaged(from, amount);
 
             base.OnDamage(amount, from, willKill);
+
+            CombatEventEmitter.EmitDamage(this, from, amount, willKill);
         }
 
         public virtual void OnDamagedBySpell(Mobile from, int damage)
@@ -4008,6 +4012,7 @@ namespace Server.Mobiles
             var m = ControlMaster;
             SetControlMaster(null);
 
+            _tacticalTarget = null;
             Master = null;
             ReceivedHonorContext?.Cancel();
 
@@ -4073,6 +4078,8 @@ namespace Server.Mobiles
 
         public bool SetControlMaster(Mobile m)
         {
+            var oldMaster = ControlMaster;
+
             if (m == null)
             {
                 // An uncontrolled summon keeps its caster.
@@ -4116,6 +4123,13 @@ namespace Server.Mobiles
             Delta(MobileDelta.Noto);
 
             InvalidateProperties();
+
+            var newMaster = ControlMaster;
+            if (oldMaster != newMaster)
+            {
+                _tacticalTarget = null;
+                CreatureEvents.InvokeControlMasterChanged(this, oldMaster, newMaster);
+            }
 
             return true;
         }
@@ -5675,6 +5689,29 @@ namespace Server.Mobiles
                 else
                 {
                     AddLoot(LootPack.UltraRich);
+                }
+            }
+
+            if (!spawning && !Summoned)
+            {
+                var scalingTier = 0;
+                string explicitTableId = null;
+
+                if (this is DataDrivenCreature dataDriven)
+                {
+                    scalingTier = dataDriven.ScalingTier;
+                    explicitTableId = dataDriven.LootTableId;
+                }
+
+                if (BritanniaDataCatalog.HasDataDrivenLootFor(this, explicitTableId))
+                {
+                    var backpack = Backpack ?? new Backpack { Movable = false };
+                    if (backpack.Parent != this)
+                    {
+                        AddItem(backpack);
+                    }
+
+                    LootPack.GenerateDataDrivenLoot(this, backpack, spawning, scalingTier, explicitTableId);
                 }
             }
 

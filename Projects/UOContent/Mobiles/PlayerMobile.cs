@@ -14,6 +14,7 @@ using Server.Engines.Help;
 using Server.Engines.Insurance;
 using Server.Engines.MLQuests;
 using Server.Engines.MLQuests.Gumps;
+using Server.Engines.ModernProtocol;
 using Server.Engines.PartySystem;
 using Server.Engines.PlayerMurderSystem;
 using Server.Engines.Quests;
@@ -2442,6 +2443,8 @@ namespace Server.Mobiles
             SentHonorContext?.OnSourceDamaged(from, amount);
 
             base.OnDamage(amount, from, willKill);
+
+            CombatEventEmitter.EmitDamage(this, from, amount, willKill);
         }
 
         public override void Resurrect()

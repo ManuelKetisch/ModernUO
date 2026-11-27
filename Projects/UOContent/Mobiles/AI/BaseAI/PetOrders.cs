@@ -557,6 +557,39 @@ public abstract partial class BaseAI
             return false;
         }
 
+        var directive = Mobile.TacticalDirective;
+        if (directive == PetTacticalDirective.Passive)
+        {
+            StandDownPassive();
+            if (Mobile.ControlOrder == OrderType.Attack)
+            {
+                var master = Mobile.ControlMaster;
+                Mobile.ControlTarget = master;
+                Mobile.SetControlOrder(master != null ? OrderType.Follow : OrderType.Stay, null, false);
+            }
+        }
+        else if (!Mobile.IsDeadPet)
+        {
+            if (directive == PetTacticalDirective.DodgeTelegraph && TryDodgeActiveTelegraph())
+            {
+                return true;
+            }
+
+            if (directive == PetTacticalDirective.TauntHold)
+            {
+                TryTauntHoldTarget();
+                if (Mobile.ControlOrder is not (OrderType.Attack or OrderType.Guard) &&
+                    !IsGuardAlly(Mobile.Combatant) &&
+                    IsValidCombatant(Mobile.Combatant))
+                {
+                    Mobile.FocusMob = Mobile.Combatant;
+                    Action = ActionType.Combat;
+                    Think();
+                    return true;
+                }
+            }
+        }
+
         switch (Mobile.ControlOrder)
         {
             case OrderType.None:
@@ -595,6 +628,12 @@ public abstract partial class BaseAI
     {
         DebugSay("I currently have no orders.");
 
+        if (!Mobile.IsDeadPet && Mobile.TacticalDirective == PetTacticalDirective.Defensive &&
+            TryDefendMasterOrSelf())
+        {
+            return true;
+        }
+
         Mobile.Warmode = IsValidCombatant(Mobile.Combatant);
 
         // A standing order is resumed through ResumePersistentOrder, never re-derived here.
@@ -630,6 +669,12 @@ public abstract partial class BaseAI
         if (CheckHerding())
         {
             this.DebugSayFormatted($"I am being herded by {Mobile.ControlTarget?.Name ?? "Unknown"}.");
+            return true;
+        }
+
+        if (!Mobile.IsDeadPet && Mobile.TacticalDirective == PetTacticalDirective.Defensive &&
+            TryDefendMasterOrSelf())
+        {
             return true;
         }
 
@@ -674,7 +719,10 @@ public abstract partial class BaseAI
             return true;
         }
 
-        var combatant = FindGuardTarget();
+        var directive = Mobile.TacticalDirective;
+        var combatant = directive == PetTacticalDirective.Passive
+            ? null
+            : FindGuardTarget(directive == PetTacticalDirective.Defensive ? DefensiveScanRange : -1);
 
         if (combatant != null)
         {
@@ -718,6 +766,13 @@ public abstract partial class BaseAI
     {
         if (Mobile.IsDeadPet)
         {
+            return true;
+        }
+
+        if (Mobile.TacticalDirective == PetTacticalDirective.Passive)
+        {
+            StandDownPassive();
+            ResumePersistentOrder();
             return true;
         }
 
@@ -778,20 +833,43 @@ public abstract partial class BaseAI
             (target == master || target is BaseCreature creature && creature.ControlMaster == master);
     }
 
+    private bool TryDefendMasterOrSelf()
+    {
+        var threat = FindGuardTarget(DefensiveScanRange);
+        if (threat == null)
+        {
+            // Stand down so stale Combatant/Warmode never blocks IsPacingToMaster under Follow/Stay/None.
+            Mobile.FocusMob = null;
+            Mobile.Warmode = false;
+            Mobile.Combatant = null;
+            return false;
+        }
+
+        Mobile.Combatant = threat;
+        Mobile.FocusMob = threat;
+        Action = ActionType.Combat;
+        Think();
+        return true;
+    }
+
     /// <summary>
     /// Selects the aggressor closest to the master. The current combatant is kept
     /// unless a strictly closer one exists. Never mutates order state.
     /// </summary>
-    private Mobile FindGuardTarget()
+    private Mobile FindGuardTarget(int maxRange = -1)
     {
+        var scanRange = maxRange > 0 ? Math.Min(maxRange, Mobile.RangePerception) : Mobile.RangePerception;
         var controlMaster = Mobile.ControlMaster;
         var anchor = controlMaster ?? Mobile;
 
         var current = Mobile.Combatant;
-        var best = !IsGuardAlly(current) && IsValidCombatant(current) ? current : null;
+        var best = !IsGuardAlly(current) && IsValidCombatant(current) &&
+                   (maxRange <= 0 || IsActiveThreatToMasterOrSelf(current) && Mobile.InRange(current, scanRange))
+            ? current
+            : null;
         var bestDist = best?.GetDistanceToSqrt(anchor) ?? double.MaxValue;
 
-        foreach (var aggr in Mobile.GetMobilesInRange(Mobile.RangePerception))
+        foreach (var aggr in Mobile.GetMobilesInRange(scanRange))
         {
             if (aggr == best || IsGuardAlly(aggr) ||
                 aggr.IsDeadBondedPet || !aggr.Alive ||
@@ -818,7 +896,7 @@ public abstract partial class BaseAI
                 var aggressor = aggressors[i].Attacker;
 
                 if (aggressor == best || aggressor?.Deleted != false || IsGuardAlly(aggressor) || !aggressor.Alive ||
-                    aggressor.IsDeadBondedPet || !Mobile.InRange(aggressor, Mobile.RangePerception))
+                    aggressor.IsDeadBondedPet || !Mobile.InRange(aggressor, scanRange))
                 {
                     continue;
                 }
@@ -841,6 +919,11 @@ public abstract partial class BaseAI
         if (CheckHerding())
         {
             this.DebugSayFormatted($"I am being herded by {Mobile.ControlTarget?.Name ?? "Unknown"}.");
+        }
+        else if (!Mobile.IsDeadPet && Mobile.TacticalDirective == PetTacticalDirective.Defensive &&
+                 TryDefendMasterOrSelf())
+        {
+            return true;
         }
         else
         {

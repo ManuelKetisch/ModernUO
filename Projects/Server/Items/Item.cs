@@ -379,11 +379,11 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
 
                     var removeEntity = stackalloc byte[OutgoingEntityPackets.RemoveEntityLength].InitializePacket();
 
-                    foreach (var state in m_Map.GetClientsInRange(worldLoc, GetMaxUpdateRange()))
+                    foreach (var state in m_Map.GetClientsInRange(worldLoc, GetMaxViewRange()))
                     {
                         var m = state.Mobile;
 
-                        if (!m.CanSee(this) && m.InRange(worldLoc, GetUpdateRange(m)))
+                        if (!m.CanSee(this) && m.InRange(worldLoc, GetViewRange(m)))
                         {
                             OutgoingEntityPackets.CreateRemoveEntity(removeEntity, Serial);
                             state.Send(removeEntity);
@@ -1239,11 +1239,11 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
                 var saWorldItem = stackalloc byte[OutgoingEntityPackets.MaxWorldEntityPacketLength].InitializePacket();
                 var hsWorldItem = stackalloc byte[OutgoingEntityPackets.MaxWorldEntityPacketLength].InitializePacket();
 
-                foreach (var state in m_Map.GetClientsInRange(m_Location, GetMaxUpdateRange()))
+                foreach (var state in m_Map.GetClientsInRange(m_Location, GetMaxViewRange()))
                 {
                     var m = state.Mobile;
 
-                    if (m.CanSee(this) && m.InRange(m_Location, GetUpdateRange(m)))
+                    if (m.CanSee(this) && m.InRange(m_Location, GetViewRange(m)))
                     {
                         if (state.HighSeas)
                         {
@@ -1292,11 +1292,12 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
             {
                 var removeEntity = stackalloc byte[OutgoingEntityPackets.RemoveEntityLength].InitializePacket();
 
-                foreach (var state in m_Map.GetClientsInRange(oldLocation, GetMaxUpdateRange()))
+                foreach (var state in m_Map.GetClientsInRange(oldLocation, GetMaxViewRange()))
                 {
                     var m = state.Mobile;
+                    var range = GetViewRange(m);
 
-                    if (!m.InRange(location, GetUpdateRange(m)))
+                    if (m.InRange(oldLocation, range) && !m.InRange(location, range))
                     {
                         OutgoingEntityPackets.CreateRemoveEntity(removeEntity, Serial);
                         state.Send(removeEntity);
@@ -1309,11 +1310,11 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
             m_Location = location;
             OnLocationChange(oldRealLocation);
 
-            foreach (var state in m_Map.GetClientsInRange(m_Location, GetMaxUpdateRange()))
+            foreach (var state in m_Map.GetClientsInRange(m_Location, GetMaxViewRange()))
             {
                 var m = state.Mobile;
 
-                if (m.CanSee(this) && m.InRange(m_Location, GetUpdateRange(m)))
+                if (m.CanSee(this) && m.InRange(m_Location, GetViewRange(m)))
                 {
                     SendInfoTo(state);
                 }
@@ -1420,7 +1421,7 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
             {
                 var ns = rootParent.NetState;
 
-                if (ns != null && rootParent.CanSee(this) && rootParent.InRange(worldLoc, GetUpdateRange(rootParent)))
+                if (ns != null && rootParent.CanSee(this) && rootParent.InRange(worldLoc, GetViewRange(rootParent)))
                 {
                     ns.SendContainerContentUpdate(this);
                     SendOPLPacketTo(ns);
@@ -1447,7 +1448,7 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
 
                 var ns = tradeRecip?.NetState;
 
-                if (ns != null && tradeRecip.CanSee(this) && tradeRecip.InRange(worldLoc, GetUpdateRange(tradeRecip)))
+                if (ns != null && tradeRecip.CanSee(this) && tradeRecip.InRange(worldLoc, GetViewRange(tradeRecip)))
                 {
                     ns.SendContainerContentUpdate(this);
                     SendOPLPacketTo(ns);
@@ -1462,7 +1463,7 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
                 {
                     var mob = openers[i];
 
-                    var range = GetUpdateRange(mob);
+                    var range = GetViewRange(mob);
 
                     if (mob.Map != map || !mob.InRange(worldLoc, range))
                     {
@@ -1539,11 +1540,11 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
             return;
         }
 
-        foreach (var state in map.GetClientsInRange(worldLoc, GetMaxUpdateRange()))
+        foreach (var state in map.GetClientsInRange(worldLoc, GetMaxViewRange()))
         {
             var m = state.Mobile;
 
-            if (!m.CanSee(this) || !m.InRange(worldLoc, GetUpdateRange(m)))
+            if (!m.CanSee(this) || !m.InRange(worldLoc, GetViewRange(m)))
             {
                 continue;
             }
@@ -1687,11 +1688,12 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
                     {
                         var removeEntity = stackalloc byte[OutgoingEntityPackets.RemoveEntityLength].InitializePacket();
 
-                        foreach (var state in m_Map.GetClientsInRange(oldLocation, GetMaxUpdateRange()))
+                        foreach (var state in m_Map.GetClientsInRange(oldLocation, GetMaxViewRange()))
                         {
                             var m = state.Mobile;
+                            var range = GetViewRange(m);
 
-                            if (!m.InRange(value, GetUpdateRange(m)))
+                            if (m.InRange(oldLocation, range) && !m.InRange(value, range))
                             {
                                 OutgoingEntityPackets.CreateRemoveEntity(removeEntity, Serial);
                                 state.Send(removeEntity);
@@ -1704,13 +1706,14 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
 
                     SetLastMoved();
 
-                    foreach (var state in m_Map.GetClientsInRange(m_Location, GetMaxUpdateRange()))
+                    foreach (var state in m_Map.GetClientsInRange(m_Location, GetMaxViewRange()))
                     {
                         var m = state.Mobile;
+                        var range = GetViewRange(m);
 
-                        if (m.CanSee(this) && m.InRange(m_Location, GetUpdateRange(m)) &&
+                        if (m.CanSee(this) && m.InRange(m_Location, range) &&
                             (!state.HighSeas || !NoMoveHS || (m_DeltaFlags & ItemDelta.Update) != 0 ||
-                             !m.InRange(oldLoc, GetUpdateRange(m))))
+                             !m.InRange(oldLoc, range)))
                         {
                             SendInfoTo(state);
                         }
@@ -3397,6 +3400,13 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
 
     public virtual int GetUpdateRange(Mobile m) => 18;
 
+    public virtual int GetMaxViewRange() => Math.Max(GetMaxUpdateRange(), Core.GlobalMaxViewRange);
+
+    public virtual int GetViewRange(Mobile m) =>
+        GetViewRange(m, m?.NetState?.ViewRange ?? Core.GlobalUpdateRange);
+
+    public virtual int GetViewRange(Mobile m, int viewRange) => viewRange;
+
     public virtual void SendInfoTo(NetState ns, ReadOnlySpan<byte> world = default)
     {
         SendWorldPacketTo(ns, world);
@@ -4158,11 +4168,11 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
             return;
         }
 
-        foreach (var state in m_Map.GetClientsInRange(worldLoc, GetMaxUpdateRange()))
+        foreach (var state in m_Map.GetClientsInRange(worldLoc, GetMaxViewRange()))
         {
             var m = state.Mobile;
 
-            if (m.InRange(worldLoc, GetUpdateRange(m)))
+            if (m.InRange(worldLoc, GetViewRange(m)))
             {
                 OutgoingEntityPackets.CreateRemoveEntity(removeEntity, Serial);
                 state.Send(removeEntity);
@@ -4172,7 +4182,7 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
 
     private void SendRemoveTo(Mobile m, Point3D worldLoc, ReadOnlySpan<byte> removeEntity)
     {
-        if (m?.NetState != null && m.Map == m_Map && m.InRange(worldLoc, GetUpdateRange(m)))
+        if (m?.NetState != null && m.Map == m_Map && m.InRange(worldLoc, GetViewRange(m)))
         {
             m.NetState.Send(removeEntity);
         }
@@ -4184,7 +4194,7 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
     {
         var ns = m?.NetState;
 
-        if (ns != null && m.CanSee(this) && m.Map == m_Map && m.InRange(worldLoc, GetUpdateRange(m)))
+        if (ns != null && m.CanSee(this) && m.Map == m_Map && m.InRange(worldLoc, GetViewRange(m)))
         {
             SendOPLPacketTo(ns);
         }
@@ -4226,20 +4236,20 @@ public partial class Item : IHued, IComparable<Item>, ISpawnable, IObjectPropert
 
             if (m == root)
             {
-                // Mirrors ProcessDelta's own root gate: CanSee and in range.
-                return m.CanSee(this) && m.InRange(GetWorldLocation(), GetUpdateRange(m));
+                // Mirrors ProcessDelta's own root gate: CanSee and in view range.
+                return m.CanSee(this) && m.InRange(GetWorldLocation(), GetViewRange(m));
             }
 
             var isTradeOrOpener = m == tradeFrom || m == tradeTo || cont.Openers?.Contains(m) == true;
 
             // Trade parties and openers are re-validated against ProcessDelta's own gate (CanSee,
-            // current map, update range), so an invisible item or a stale Openers entry that hasn't
+            // current map, view range), so an invisible item or a stale Openers entry that hasn't
             // been pruned yet never resyncs to them.
             return isTradeOrOpener && m.CanSee(this) && m.Map == m_Map &&
-                   m.InRange(GetWorldLocation(), GetUpdateRange(m));
+                   m.InRange(GetWorldLocation(), GetViewRange(m));
         }
 
-        return m.CanSee(this) && m.InRange(GetWorldLocation(), GetUpdateRange(m));
+        return m.CanSee(this) && m.InRange(GetWorldLocation(), GetViewRange(m));
     }
 
     public virtual int GetDropSound() => -1;

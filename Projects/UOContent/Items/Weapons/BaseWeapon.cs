@@ -5,6 +5,7 @@ using ModernUO.Serialization;
 using Server.Collections;
 using Server.Engines.BioEngineering;
 using Server.Engines.Craft;
+using Server.Engines.ModernProtocol;
 using Server.Engines.Virtues;
 using Server.Engines.WeaponLeveling;
 using Server.Ethics;
@@ -1658,6 +1659,7 @@ public abstract partial class BaseWeapon
 
             if (blocked)
             {
+                CombatEventEmitter.EmitBlock(attacker, defender);
                 defender.FixedEffect(0x37B9, 10, 16);
                 damage = 0;
 
@@ -2077,7 +2079,9 @@ public abstract partial class BaseWeapon
                                bcDef?.HasPetTrainingContributions == true;
         var hitsBeforeMelee = trackMeleeDamage ? defender.Hits : 0;
         int damageGiven;
+        var isCrit = cs == CheckSlayerResult.Slayer || a is CrushingBlow || percentageBonus >= 100;
         using (WeaponLevelingCombat.BeginWeaponHit(this, attacker, bcDef))
+        using (CombatEventEmitter.BeginWeaponHitScope(defender, attacker, isCrit))
         {
             damageGiven = AOS.Damage(
                 defender,
@@ -2535,6 +2539,8 @@ public abstract partial class BaseWeapon
         {
             target.ReceivedHonorContext?.OnTargetMissed(attacker);
         }
+
+        CombatEventEmitter.EmitMiss(attacker, defender);
     }
 
     public virtual void GetBaseDamageRange(Mobile attacker, out int min, out int max)

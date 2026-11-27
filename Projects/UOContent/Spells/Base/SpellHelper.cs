@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Server.Engines.CannedEvil;
 using Server.Engines.ConPVP;
+using Server.Engines.ModernProtocol;
 using Server.Engines.PartySystem;
 using Server.Factions;
 using Server.Guilds;
@@ -1043,8 +1044,21 @@ namespace Server.Spells
         }
         public static void Heal(int amount, Mobile target, Mobile from, bool message = true)
         {
+            if (target == null)
+            {
+                return;
+            }
+
+            var hitsBefore = target.Hits;
+
             // TODO: All Healing *spells* go through ArcaneEmpowerment
             target.Heal(amount, from, message);
+
+            var healed = target.Hits - hitsBefore;
+            if (healed > 0)
+            {
+                CombatEventEmitter.EmitHeal(from, target, healed);
+            }
         }
 
         private delegate bool TravelValidator(Map map, Point3D loc);

@@ -44,7 +44,8 @@ namespace Server.Engines.Craft
             for (var i = 0; i < list.Count; i++)
             {
                 var craftItem = list[i];
-                if (craftItem.ItemType == type)
+                // Fail closed for data-driven recipes so type-keyed callers cannot collide on shared host types.
+                if (!craftItem.IsDataDriven && craftItem.ItemType == type)
                 {
                     return craftItem;
                 }

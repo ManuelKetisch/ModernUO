@@ -54,6 +54,18 @@ public partial class Map
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ClientViewRangeEnumerable GetClientsInViewRange(Point3D p) =>
+        GetClientsInViewRange(new Point2D(p.m_X, p.m_Y));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ClientViewRangeEnumerable GetClientsInViewRange(Point2D p)
+    {
+        var maxRange = Math.Max(Core.GlobalMaxUpdateRange, Core.GlobalMaxViewRange);
+        var edge = maxRange * 2 + 1;
+        return new ClientViewRangeEnumerable(this, new Rectangle2D(p.m_X - maxRange, p.m_Y - maxRange, edge, edge), p);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ClientBoundsEnumerable GetClientsInBounds(Rectangle2D bounds, bool makeBoundsInclusive = false) =>
         new(this, bounds, makeBoundsInclusive);
 
@@ -277,6 +289,67 @@ public partial class Map
                     return true;
                 }
             }
+        }
+
+        public NetState Current
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => _current;
+        }
+    }
+
+    public ref struct ClientViewRangeEnumerable
+    {
+        public static ClientViewRangeEnumerable Empty
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => new(null, Rectangle2D.Empty, Point2D.Zero);
+        }
+
+        private readonly Map _map;
+        private readonly Rectangle2D _bounds;
+        private readonly Point2D _origin;
+
+        public ClientViewRangeEnumerable(Map map, Rectangle2D bounds, Point2D origin)
+        {
+            _map = map;
+            _bounds = bounds;
+            _origin = origin;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ClientViewRangeEnumerator GetEnumerator() => new(_map, _bounds, _origin);
+    }
+
+    public ref struct ClientViewRangeEnumerator
+    {
+        private ClientBoundsEnumerator _inner;
+        private readonly Point2D _origin;
+        private NetState _current;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ClientViewRangeEnumerator(Map map, Rectangle2D bounds, Point2D origin)
+        {
+            _inner = new ClientBoundsEnumerator(map, bounds, false);
+            _origin = origin;
+            _current = null;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool MoveNext()
+        {
+            while (_inner.MoveNext())
+            {
+                var ns = _inner.Current;
+                var m = ns.Mobile;
+                if (m != null && Utility.InRange(m.Location.m_X, m.Location.m_Y, _origin.m_X, _origin.m_Y, ns.ViewRange))
+                {
+                    _current = ns;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public NetState Current

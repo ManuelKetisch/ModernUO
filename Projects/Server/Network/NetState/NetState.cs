@@ -69,6 +69,8 @@ public partial class NetState : IComparable<NetState>, IValueLinkListNode<NetSta
     private bool _disconnectQueued; // Queued for disconnect processing (after flush)
     private long[] _packetThrottles;
     private long[] _packetCounts;
+    private int _viewRange = Core.GlobalUpdateRange;
+    private int _maxViewRange = Core.GlobalUpdateRange;
     internal string _disconnectReason = string.Empty;
     private long _drainDeadline;
     private bool _drainDeadlineArmed;
@@ -269,6 +271,48 @@ public partial class NetState : IComparable<NetState>, IValueLinkListNode<NetSta
     }
 
     public string Assistant { get; set; }
+
+    /// <summary>
+    /// Active per-client entity streaming range, clamped to <c>[5..MaxViewRange]</c>.
+    /// Remains capped at <see cref="Core.GlobalUpdateRange"/> (18) unless <see cref="MaxViewRange"/> is elevated.
+    /// </summary>
+    public int ViewRange
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _viewRange;
+        set
+        {
+            var ceiling = Math.Max(Core.MinClientViewRange, Math.Min(_maxViewRange, Core.GlobalMaxViewRange));
+            _viewRange = Math.Clamp(value, Core.MinClientViewRange, ceiling);
+        }
+    }
+
+    /// <summary>
+    /// Negotiated per-client view-range ceiling, clamped to <c>[Core.GlobalUpdateRange..Core.GlobalMaxViewRange]</c>.
+    /// Stock clients stay at <see cref="Core.GlobalUpdateRange"/> (18).
+    /// </summary>
+    public int MaxViewRange
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _maxViewRange;
+        set
+        {
+            var floor = Core.GlobalUpdateRange;
+            var ceiling = Math.Max(floor, Core.GlobalMaxViewRange);
+            _maxViewRange = Math.Clamp(value, floor, ceiling);
+
+            if (_viewRange > _maxViewRange)
+            {
+                _viewRange = _maxViewRange;
+            }
+        }
+    }
+
+    public void ResetViewRange()
+    {
+        _maxViewRange = Core.GlobalUpdateRange;
+        _viewRange = Core.GlobalUpdateRange;
+    }
 
     public int CompareTo(NetState other) => string.CompareOrdinal(_toString, other?._toString);
 

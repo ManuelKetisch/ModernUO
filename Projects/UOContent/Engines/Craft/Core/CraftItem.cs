@@ -8,6 +8,7 @@ using Server.Items;
 using Server.Logging;
 using Server.Mobiles;
 using Server.Engines.Craft.T2A;
+using Server.Engines.DataDriven;
 
 namespace Server.Engines.Craft
 {
@@ -208,6 +209,22 @@ namespace Server.Engines.Craft
         public List<CraftRes> Resources { get; }
 
         public List<CraftSkill> Skills { get; }
+
+        public string DataDrivenRecipeId { get; set; }
+
+        public string DataDrivenDefinitionId { get; set; }
+
+        public Func<Item> CustomFactory { get; set; }
+
+        public bool CanEnhance { get; set; } = true;
+
+        public bool CanResmelt { get; set; } = true;
+
+        public long CatalogGeneration { get; set; }
+
+        public bool IsDataDriven => !string.IsNullOrEmpty(DataDrivenRecipeId) || !string.IsNullOrEmpty(DataDrivenDefinitionId);
+
+        public bool IsStaleDataDriven() => IsDataDriven && CatalogGeneration != BritanniaDataCatalog.CatalogGeneration;
 
         public void AddRecipe(int id, CraftSystem system)
         {
@@ -913,6 +930,12 @@ namespace Server.Engines.Craft
 
         public void Craft(Mobile from, CraftSystem craftSystem, Type typeRes, BaseTool tool)
         {
+            if (IsStaleDataDriven())
+            {
+                from.SendMessage("Crafting recipes were updated. Please reopen the crafting menu.");
+                return;
+            }
+
             if (!from.BeginAction<CraftSystem>())
             {
                 from.SendLocalizedMessage(500119); // You must wait to perform another action
@@ -1018,6 +1041,12 @@ namespace Server.Engines.Craft
         /// </summary>
         public void Craft(Mobile from, CraftSystem craftSystem, Type typeRes, BaseTool tool, int resHue)
         {
+            if (IsStaleDataDriven())
+            {
+                from.SendMessage("Crafting recipes were updated. Please reopen the crafting menu.");
+                return;
+            }
+
             if (!from.BeginAction<CraftSystem>())
             {
                 from.SendLocalizedMessage(500119); // You must wait to perform another action
@@ -1371,6 +1400,12 @@ namespace Server.Engines.Craft
             BaseTool tool, CustomCraft customCraft
         )
         {
+            if (IsStaleDataDriven())
+            {
+                from.SendMessage("Crafting recipes were updated. Your crafting attempt was cancelled.");
+                return;
+            }
+
             var badCraft = craftSystem.CanCraft(from, tool, ItemType);
 
             if (badCraft > 0)
@@ -1485,6 +1520,10 @@ namespace Server.Engines.Craft
                 {
                     item = customCraft.CompleteCraft(out num);
                 }
+                else if (CustomFactory != null)
+                {
+                    item = CustomFactory();
+                }
                 else if (typeof(MapItem).IsAssignableFrom(ItemType) && from.Map != Map.Trammel && from.Map != Map.Felucca)
                 {
                     item = new IndecipherableMap();
@@ -1499,6 +1538,12 @@ namespace Server.Engines.Craft
                 {
                     // Stamped here, not in OnCraft: most craftables do not implement ICraftable.
                     item.PlayerConstructed = true;
+
+                    if (item is IDataDrivenItem dataDrivenItem)
+                    {
+                        var primaryAmount = Resources.Count > 0 ? Resources[0].Amount : 0;
+                        dataDrivenItem.SetCraftingProvenance(DataDrivenRecipeId ?? DataDrivenDefinitionId, primaryAmount);
+                    }
 
                     if (item is ICraftable craftable)
                     {
@@ -1689,6 +1734,12 @@ namespace Server.Engines.Craft
             BaseTool tool, CustomCraft customCraft, int targetHue
         )
         {
+            if (IsStaleDataDriven())
+            {
+                from.SendMessage("Crafting recipes were updated. Your crafting attempt was cancelled.");
+                return;
+            }
+
             var badCraft = craftSystem.CanCraft(from, tool, ItemType);
 
             if (badCraft > 0)
@@ -1773,6 +1824,10 @@ namespace Server.Engines.Craft
                 {
                     item = customCraft.CompleteCraft(out num);
                 }
+                else if (CustomFactory != null)
+                {
+                    item = CustomFactory();
+                }
                 else
                 {
                     item = ItemType.CreateInstance<Item>();
@@ -1782,6 +1837,12 @@ namespace Server.Engines.Craft
                 {
                     // Stamped here, not in OnCraft: most craftables do not implement ICraftable.
                     item.PlayerConstructed = true;
+
+                    if (item is IDataDrivenItem dataDrivenItem)
+                    {
+                        var primaryAmount = Resources.Count > 0 ? Resources[0].Amount : 0;
+                        dataDrivenItem.SetCraftingProvenance(DataDrivenRecipeId ?? DataDrivenDefinitionId, primaryAmount);
+                    }
 
                     if (item is ICraftable craftable)
                     {
@@ -1880,6 +1941,7 @@ namespace Server.Engines.Craft
             private readonly BaseTool m_Tool;
             private readonly Type m_TypeRes;
             private readonly int m_ResHue;
+            private readonly long m_CatalogGeneration;
             private int m_iCount;
 
             public InternalTimer(
@@ -1895,10 +1957,19 @@ namespace Server.Engines.Craft
                 m_TypeRes = typeRes;
                 m_Tool = tool;
                 m_ResHue = resHue;
+                m_CatalogGeneration = craftItem.CatalogGeneration;
             }
 
             protected override void OnTick()
             {
+                if (m_CraftItem.IsDataDriven && m_CatalogGeneration != BritanniaDataCatalog.CatalogGeneration)
+                {
+                    Stop();
+                    m_From.EndAction<CraftSystem>();
+                    m_From.SendMessage("Crafting recipes were updated. Your crafting attempt was cancelled.");
+                    return;
+                }
+
                 m_iCount++;
 
                 m_From.DisruptiveAction();

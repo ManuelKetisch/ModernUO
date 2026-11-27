@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "archetypes": [
+    {
+      "id": "britannia_iron_dirk",
+      "kind": "Weapon",
+      "name": "Britannia Iron Dirk",
+      "itemId": 3922,
+      "hue": 1154,
+      "weight": 2.0,
+      "baseStats": {
+        "minDamage": 10,
+        "maxDamage": 13,
+        "speed": 48,
+        "mlSpeed": 2.25,
+        "strReq": 15,
+        "minHits": 35,
+        "maxHits": 70,
+        "skill": "Fencing",
+        "weaponType": "Piercing",
+        "weaponAnimation": "Pierce1H",
+        "hitSound": 571,
+        "missSound": 570,
+        "maxRange": 1,
+        "layer": "OneHanded"
+      },
+      "affixPools": [
+        {
+          "id": "dirk_minor",
+          "rolls": 1,
+          "entries": [
+            { "stat": "AttackChance", "weight": 50, "minValue": 5, "maxValue": 10 },
+            { "stat": "Luck", "weight": 50, "minValue": 15, "maxValue": 40 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "britannia_runic_greatsword",
+      "kind": "Weapon",
+      "name": "Britannia Runic Greatsword",
+      "itemId": 5049,
+      "hue": 1161,
+      "weight": 9.0,
+      "baseStats": {
+        "minDamage": 18,
+        "maxDamage": 24,
+        "speed": 26,
+        "mlSpeed": 3.75,
+        "strReq": 60,
+        "minHits": 55,
+        "maxHits": 110,
+        "skill": "Swords",
+        "weaponType": "Slashing",
+        "weaponAnimation": "Slash2H",
+        "hitSound": 567,
+        "missSound": 570,
+        "maxRange": 1,
+        "layer": "TwoHanded"
+      },
+      "affixPools": [
+        {
+          "id": "greatsword_martial",
+          "rolls": 1,
+          "entries": [
+            { "stat": "WeaponDamage", "weight": 60, "minValue": 10, "maxValue": 25 },
+            { "stat": "HitLeechHits", "weight": 40, "minValue": 8, "maxValue": 20 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "britannia_ceremonial_blade",
+      "kind": "Weapon",
+      "name": "Britannia Ceremonial Blade",
+      "itemId": 3937,
+      "hue": 1170,
+      "weight": 5.0,
+      "baseStats": {
+        "minDamage": 12,
+        "maxDamage": 16,
+        "speed": 32,
+        "mlSpeed": 3.25,
+        "strReq": 30,
+        "minHits": 40,
+        "maxHits": 80,
+        "skill": "Swords",
+        "weaponType": "Slashing",
+        "weaponAnimation": "Slash1H",
+        "hitSound": 567,
+        "missSound": 570,
+        "maxRange": 1,
+        "layer": "OneHanded"
+      },
+      "affixPools": []
+    },
+    {
+      "id": "britannia_obsidian_cuirass",
+      "kind": "Armor",
+      "name": "Britannia Obsidian Cuirass",
+      "itemId": 5141,
+      "hue": 1109,
+      "weight": 10.0,
+      "baseStats": {
+        "armorBase": 42,
+        "materialType": "Plate",
+        "physicalResist": 6,
+        "fireResist": 5,
+        "coldResist": 3,
+        "poisonResist": 3,
+        "energyResist": 4,
+        "strReq": 90,
+        "dexBonus": -6,
+        "meditationAllowance": "None",
+        "minHits": 55,
+        "maxHits": 85,
+        "layer": "InnerTorso"
+      },
+      "affixPools": [
+        {
+          "id": "cuirass_ward",
+          "rolls": 1,
+          "entries": [
+            { "stat": "DefendChance", "weight": 50, "minValue": 5, "maxValue": 12 },
+            { "stat": "FireBonus", "weight": 50, "minValue": 3, "maxValue": 8 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "britannia_ash_raider",
+      "kind": "Creature",
+      "name": "an ash raider",
+      "bodyId": 17,
+      "hue": 1109,
+      "baseStats": {
+        "hitsMin": 180,
+        "hitsMax": 240,
+        "strMin": 120,
+        "strMax": 150,
+        "dexMin": 80,
+        "dexMax": 100,
+        "intMin": 40,
+        "intMax": 60,
+        "damageMin": 11,
+        "damageMax": 18,
+        "physicalResist": 35,
+        "fireResist": 30,
+        "coldResist": 20,
+        "poisonResist": 25,
+        "energyResist": 20,
+        "ai": "AI_Melee",
+        "fightMode": "Closest",
+        "virtualArmor": 34,
+        "fame": 2500,
+        "karma": -2500,
+        "activeSpeed": 0.2,
+        "passiveSpeed": 0.4,
+        "lootTableId": "britannia_ash_raider_loot",
+        "skills": {
+          "Wrestling": 75.0,
+          "Tactics": 75.0,
+          "MagicResist": 60.0
+        }
+      },
+      "affixPools": [
+        {
+          "id": "raider_grit",
+          "rolls": 1,
+          "entries": [
+            { "stat": "BonusHits", "weight": 60, "minValue": 15, "maxValue": 35 },
+            { "stat": "FireResist", "weight": 40, "minValue": 5, "maxValue": 10 }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "recipes": [
+    {
+      "id": "recipe_britannia_runic_greatsword",
+      "craftSystem": "Blacksmithy",
+      "group": "Britannia Relics",
+      "name": "Britannia Runic Greatsword",
+      "itemId": 5049,
+      "hostKind": "Weapon",
+      "definitionId": "britannia_runic_greatsword",
+      "minSkill": 65.0,
+      "maxSkill": 115.0,
+      "resources": [
+        {
+          "type": "IronIngot",
+          "name": "iron ingot",
+          "amount": 20
+        }
+      ],
+      "optionalFlags": {
+        "useAllRes": false,
+        "needHeat": false,
+        "needOven": false,
+        "forceNonExceptional": false,
+        "canEnhance": true,
+        "canResmelt": true
+      }
+    },
+    {
+      "id": "recipe_britannia_iron_dirk",
+      "craftSystem": "Blacksmithy",
+      "group": "Britannia Relics",
+      "name": "Britannia Iron Dirk",
+      "itemId": 3922,
+      "hostKind": "Weapon",
+      "definitionId": "britannia_iron_dirk",
+      "minSkill": 25.0,
+      "maxSkill": 75.0,
+      "resources": [
+        {
+          "type": "IronIngot",
+          "name": "iron ingot",
+          "amount": 4
+        }
+      ],
+      "optionalFlags": {
+        "useAllRes": false,
+        "needHeat": false,
+        "needOven": false,
+        "forceNonExceptional": false,
+        "canEnhance": true,
+        "canResmelt": true
+      }
+    },
+    {
+      "id": "recipe_britannia_ceremonial_blade",
+      "craftSystem": "Blacksmithy",
+      "group": "Britannia Relics",
+      "name": "Britannia Ceremonial Blade",
+      "itemId": 3937,
+      "hostKind": "Weapon",
+      "definitionId": "britannia_ceremonial_blade",
+      "minSkill": 45.0,
+      "maxSkill": 95.0,
+      "resources": [
+        {
+          "type": "IronIngot",
+          "name": "iron ingot",
+          "amount": 8
+        }
+      ],
+      "optionalFlags": {
+        "useAllRes": false,
+        "needHeat": false,
+        "needOven": false,
+        "forceNonExceptional": true,
+        "canEnhance": false,
+        "canResmelt": false
+      }
+    },
+    {
+      "id": "recipe_britannia_obsidian_cuirass",
+      "craftSystem": "Blacksmithy",
+      "group": "Britannia Relics",
+      "name": "Britannia Obsidian Cuirass",
+      "itemId": 5141,
+      "hostKind": "Armor",
+      "definitionId": "britannia_obsidian_cuirass",
+      "minSkill": 70.0,
+      "maxSkill": 120.0,
+      "resources": [
+        {
+          "type": "IronIngot",
+          "name": "iron ingot",
+          "amount": 24
+        }
+      ],
+      "optionalFlags": {
+        "useAllRes": false,
+        "needHeat": false,
+        "needOven": false,
+        "forceNonExceptional": false,
+        "canEnhance": true,
+        "canResmelt": true
+      }
+    },
+    {
+      "id": "recipe_britannia_reinforced_lantern",
+      "craftSystem": "Tinkering",
+      "group": "Britannia Utilities",
+      "name": "Reinforced Lantern",
+      "itemId": 2597,
+      "hostKind": "ClrType",
+      "clrType": "Lantern",
+      "minSkill": 30.0,
+      "maxSkill": 80.0,
+      "resources": [
+        {
+          "type": "IronIngot",
+          "name": "iron ingot",
+          "amount": 4
+        }
+      ],
+      "optionalFlags": {
+        "useAllRes": false,
+        "needHeat": false,
+        "needOven": false,
+        "forceNonExceptional": false,
+        "canEnhance": false,
+        "canResmelt": false
+      }
+    }
+  ]
+}

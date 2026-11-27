@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Server.Engines.ConPVP;
+using Server.Engines.ModernProtocol;
 using Server.Mobiles;
 using Server.Spells;
 using Server.Spells.Bushido;
@@ -84,7 +85,27 @@ public abstract class WeaponAbility
     public static readonly WeaponAbility InfusedThrow = Abilities[30];
     public static readonly WeaponAbility MysticArc = Abilities[31];
 
+    private static readonly TimeSpan AbilityCooldownDuration = TimeSpan.FromSeconds(3.0);
+
     private static readonly Dictionary<Mobile, Timer> _abilityCooldown = new();
+
+    public static ushort GetAbilityId(WeaponAbility ability)
+    {
+        if (ability == null)
+        {
+            return 0;
+        }
+
+        for (var i = 1; i < Abilities.Length; i++)
+        {
+            if (ReferenceEquals(Abilities[i], ability))
+            {
+                return (ushort)i;
+            }
+        }
+
+        return 0;
+    }
 
     public virtual int BaseMana => 0;
 
@@ -315,10 +336,11 @@ public abstract class WeaponAbility
         {
             if (!OnCooldown(from))
             {
-                Timer timer = new WeaponAbilityTimer(from);
+                Timer timer = new WeaponAbilityTimer(from, AbilityCooldownDuration);
                 timer.Start();
 
                 AddCooldown(from, timer);
+                CastAndCooldownSync.SendWeaponAbilityCooldown(from, this, AbilityCooldownDuration);
             }
 
             from.Mana -= mana;
@@ -498,7 +520,7 @@ public abstract class WeaponAbility
     {
         private readonly Mobile _mobile;
 
-        public WeaponAbilityTimer(Mobile from) : base(TimeSpan.FromSeconds(3.0)) => _mobile = from;
+        public WeaponAbilityTimer(Mobile from, TimeSpan duration) : base(duration) => _mobile = from;
 
         protected override void OnTick() => RemoveCooldown(_mobile);
     }

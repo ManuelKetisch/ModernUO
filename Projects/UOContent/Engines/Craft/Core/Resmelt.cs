@@ -1,3 +1,5 @@
+using System;
+using Server.Engines.DataDriven;
 using Server.Ethics;
 using Server.Items;
 using Server.Targeting;
@@ -28,6 +30,101 @@ namespace Server.Engines.Craft
             }
         }
 
+        internal static SmeltResult TryResmelt(CraftSystem craftSystem, Mobile from, Item item, CraftResource resource)
+        {
+            try
+            {
+                if (Ethic.IsImbued(item))
+                {
+                    return SmeltResult.Invalid;
+                }
+
+                if (CraftResources.GetType(resource) != CraftResourceType.Metal)
+                {
+                    return SmeltResult.Invalid;
+                }
+
+                var info = CraftResources.GetInfo(resource);
+
+                if (info == null || info.ResourceTypes.Length == 0)
+                {
+                    return SmeltResult.Invalid;
+                }
+
+                var craftItem = craftSystem.SearchForItem(item);
+
+                if (craftItem == null || craftItem.Resources.Count == 0 || !craftItem.CanResmelt ||
+                    craftItem.IsStaleDataDriven())
+                {
+                    return SmeltResult.Invalid;
+                }
+
+                var craftResource = craftItem.Resources[0];
+                var effectiveResourceAmount = craftResource.Amount;
+
+                if (item is IDataDrivenItem dataDriven)
+                {
+                    // Cap refunds using mint-time provenance so post-craft recipe edits cannot duplicate ingots.
+                    if (!item.PlayerConstructed || dataDriven.CraftedPrimaryResourceAmount < 2)
+                    {
+                        return SmeltResult.Invalid;
+                    }
+
+                    effectiveResourceAmount = Math.Min(craftResource.Amount, dataDriven.CraftedPrimaryResourceAmount);
+                }
+
+                if (effectiveResourceAmount < 2)
+                {
+                    return SmeltResult.Invalid; // Not enough metal to resmelt
+                }
+
+                var difficulty = resource switch
+                {
+                    CraftResource.DullCopper => 65.0,
+                    CraftResource.ShadowIron => 70.0,
+                    CraftResource.Copper     => 75.0,
+                    CraftResource.Bronze     => 80.0,
+                    CraftResource.Gold       => 85.0,
+                    CraftResource.Agapite    => 90.0,
+                    CraftResource.Verite     => 95.0,
+                    CraftResource.Valorite   => 99.0,
+                    _                        => ExcelsiorMaterials.RequiredSkill(resource)
+                };
+
+                if (difficulty > from.Skills.Mining.Value)
+                {
+                    return SmeltResult.NoSkill;
+                }
+
+                var resourceType = info.ResourceTypes[0];
+                var ingot = resourceType.CreateInstance<Item>();
+
+                if (item is DragonBardingDeed || item is BaseArmor armor && armor.PlayerConstructed ||
+                    item is BaseWeapon weapon && weapon.PlayerConstructed ||
+                    item is BaseClothing clothing && clothing.PlayerConstructed)
+                {
+                    ingot.Amount = effectiveResourceAmount / 2;
+                }
+                else
+                {
+                    ingot.Amount = 1;
+                }
+
+                item.Delete();
+                from.AddToBackpack(ingot);
+
+                from.PlaySound(0x2A);
+                from.PlaySound(0x240);
+                return SmeltResult.Success;
+            }
+            catch
+            {
+                // ignored
+            }
+
+            return SmeltResult.Invalid;
+        }
+
         private class InternalTarget : Target
         {
             private readonly CraftSystem m_CraftSystem;
@@ -39,87 +136,8 @@ namespace Server.Engines.Craft
                 m_Tool = tool;
             }
 
-            private SmeltResult Resmelt(Mobile from, Item item, CraftResource resource)
-            {
-                try
-                {
-                    if (Ethic.IsImbued(item))
-                    {
-                        return SmeltResult.Invalid;
-                    }
-
-                    if (CraftResources.GetType(resource) != CraftResourceType.Metal)
-                    {
-                        return SmeltResult.Invalid;
-                    }
-
-                    var info = CraftResources.GetInfo(resource);
-
-                    if (info == null || info.ResourceTypes.Length == 0)
-                    {
-                        return SmeltResult.Invalid;
-                    }
-
-                    var craftItem = m_CraftSystem.CraftItems.SearchFor(item.GetType());
-
-                    if (craftItem == null || craftItem.Resources.Count == 0)
-                    {
-                        return SmeltResult.Invalid;
-                    }
-
-                    var craftResource = craftItem.Resources[0];
-
-                    if (craftResource.Amount < 2)
-                    {
-                        return SmeltResult.Invalid; // Not enough metal to resmelt
-                    }
-
-                    var difficulty = resource switch
-                    {
-                        CraftResource.DullCopper => 65.0,
-                        CraftResource.ShadowIron => 70.0,
-                        CraftResource.Copper     => 75.0,
-                        CraftResource.Bronze     => 80.0,
-                        CraftResource.Gold       => 85.0,
-                        CraftResource.Agapite    => 90.0,
-                        CraftResource.Verite     => 95.0,
-                        CraftResource.Valorite   => 99.0,
-                        _                        => ExcelsiorMaterials.RequiredSkill(resource)
-                    };
-
-                    if (difficulty > from.Skills.Mining.Value)
-                    {
-                        return SmeltResult.NoSkill;
-                    }
-
-                    var resourceType = info.ResourceTypes[0];
-                    var ingot = resourceType.CreateInstance<Item>();
-
-                    if (item is DragonBardingDeed || item is BaseArmor armor && armor.PlayerConstructed ||
-                        item is BaseWeapon weapon && weapon.PlayerConstructed ||
-                        item is BaseClothing clothing && clothing.PlayerConstructed)
-                    {
-                        ingot.Amount = craftResource.Amount / 2;
-                    }
-                    else
-                    {
-                        ingot.Amount = 1;
-                    }
-
-                    item.Delete();
-                    from.AddToBackpack(ingot);
-
-                    from.PlaySound(0x2A);
-                    from.PlaySound(0x240);
-                    return SmeltResult.Success;
-                }
-                catch
-                {
-                    // ignored
-                }
-
-                return SmeltResult.Invalid;
-            }
+            private SmeltResult Resmelt(Mobile from, Item item, CraftResource resource) =>
+                TryResmelt(m_CraftSystem, from, item, resource);
 
             protected override void OnTarget(Mobile from, object targeted)
             {

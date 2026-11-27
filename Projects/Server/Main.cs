@@ -342,6 +342,12 @@ public static class Core
 
     public static int GlobalMaxUpdateRange { get; set; } = 24;
 
+    public const int MinClientViewRange = 5;
+
+    public const int MaxClientViewRangeCap = 28;
+
+    public static int GlobalMaxViewRange { get; set; } = MaxClientViewRangeCap;
+
     public static int ScriptItems => _itemCount;
     public static int ScriptMobiles => _mobileCount;
 
@@ -844,6 +850,22 @@ public static class Core
         _ = Deflate.Standard;
 
         ServerConfiguration.Load();
+
+        // Operator ceiling for per-client dynamic view range; setting 18 restores stock 18-tile streaming.
+        var maxClientViewRange = ServerConfiguration.GetSetting("network.maxClientViewRange", MaxClientViewRangeCap);
+        var clampedViewRange = Math.Clamp(maxClientViewRange, GlobalUpdateRange, MaxClientViewRangeCap);
+        if (maxClientViewRange != clampedViewRange)
+        {
+            logger.Warning(
+                "network.maxClientViewRange {Value} is outside {Min}-{Max}; using {Clamped}",
+                maxClientViewRange,
+                GlobalUpdateRange,
+                MaxClientViewRangeCap,
+                clampedViewRange
+            );
+        }
+
+        GlobalMaxViewRange = clampedViewRange;
 
         // 0 disables idle sleeping entirely (full-core spin, zero scheduling overhead).
         var idleWaitMs = ServerConfiguration.GetSetting("server.eventLoopIdleWaitMs", 2);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Server.Engines.ConPVP;
+using Server.Engines.ModernProtocol;
 using Server.Items;
 using Server.Mobiles;
 using Server.Spells.Bushido;
@@ -11,6 +12,7 @@ namespace Server.Spells
 {
     public abstract class SpecialMove
     {
+        private static readonly TimeSpan SpecialMoveCooldownDuration = TimeSpan.FromSeconds(3.0);
         private static readonly Dictionary<Mobile, SpecialMoveContext> _playersTable = new();
 
         public virtual int BaseMana => 0;
@@ -127,10 +129,11 @@ namespace Server.Spells
             {
                 if (DelayedContext || from.Skills[MoveSkill].Value < 50.0)
                 {
-                    Timer timer = new SpecialMoveTimer(from);
+                    Timer timer = new SpecialMoveTimer(from, SpecialMoveCooldownDuration);
                     timer.Start();
 
                     AddContext(from, new SpecialMoveContext(timer, GetType()));
+                    CastAndCooldownSync.SendSpecialMoveCooldown(from, this, SpecialMoveCooldownDuration);
                 }
             }
         }
@@ -297,7 +300,7 @@ namespace Server.Spells
         {
             private readonly Mobile m_Mobile;
 
-            public SpecialMoveTimer(Mobile from) : base(TimeSpan.FromSeconds(3.0)) => m_Mobile = from;
+            public SpecialMoveTimer(Mobile from, TimeSpan duration) : base(duration) => m_Mobile = from;
 
             protected override void OnTick()
             {

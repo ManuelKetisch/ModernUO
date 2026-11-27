@@ -2948,7 +2948,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
         var hitsPacket = stackalloc byte[OutgoingMobilePackets.MobileAttributePacketLength].InitializePacket();
         mobileMovingCache.InitializePacket();
 
-        foreach (var state in Map.GetClientsInRange(m_Location))
+        foreach (var state in Map.GetClientsInViewRange(m_Location))
         {
             var beholder = state.Mobile;
 
@@ -3481,7 +3481,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
     // the other. Callers take this for both sides before the change and pass it to SendNotorietyIfChanged
     // after. -1 when this client could not be sent a refresh for m.
     private int GetShownNotoriety(Mobile m) =>
-        m_NetState != null && CanSee(m) && Utility.InUpdateRange(m_Location, m.m_Location)
+        m_NetState != null && CanSee(m) && Utility.InViewRange(m_NetState, m.m_Location)
             ? Notoriety.Compute(this, m)
             : -1;
 
@@ -4472,11 +4472,6 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
                     continue;
                 }
 
-                if (mob.NetState != null)
-                {
-                    moveClientQueue.Enqueue(mob);
-                }
-
                 moveQueue.Enqueue(mob);
             }
 
@@ -4485,6 +4480,15 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
                 if (item.HandlesOnMovement)
                 {
                     moveQueue.Enqueue(item);
+                }
+            }
+
+            foreach (var ns in m_Map.GetClientsInViewRange(m_Location))
+            {
+                var mob = ns.Mobile;
+                if (mob != null && mob != this)
+                {
+                    moveClientQueue.Enqueue(mob);
                 }
             }
 
@@ -4500,7 +4504,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
                     var m = moveClientQueue.Dequeue();
                     var ns = m.NetState;
 
-                    if (ns != null && Utility.InUpdateRange(m_Location, m.m_Location) && m.CanSee(this))
+                    if (ns != null && Utility.InViewRange(ns, m_Location) && m.CanSee(this))
                     {
                         ns.SendMobileMovingUsingCache(mobileMovingCache, m, this);
                     }
@@ -4927,7 +4931,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
             var deathAnimation = stackalloc byte[OutgoingMobilePackets.DeathAnimationPacketLength].InitializePacket();
             var removeEntity = stackalloc byte[OutgoingEntityPackets.RemoveEntityLength].InitializePacket();
 
-            foreach (var state in m_Map.GetClientsInRange(m_Location))
+            foreach (var state in m_Map.GetClientsInViewRange(m_Location))
             {
                 if (state != m_NetState)
                 {
@@ -6857,7 +6861,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
 
         var buffer = stackalloc byte[OutgoingMobilePackets.MobileAnimationPacketLength].InitializePacket();
 
-        foreach (var state in map.GetClientsInRange(m_Location))
+        foreach (var state in map.GetClientsInViewRange(m_Location))
         {
             if (!state.Mobile.CanSee(this))
             {
@@ -6984,7 +6988,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
 
         var removeEntity = stackalloc byte[OutgoingEntityPackets.RemoveEntityLength].InitializePacket();
 
-        foreach (var state in m_Map.GetClientsInRange(m_Location))
+        foreach (var state in m_Map.GetClientsInViewRange(m_Location))
         {
             if (state != m_NetState && (everyone || !state.Mobile.CanSee(this)))
             {
@@ -7001,17 +7005,19 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
             return;
         }
 
-        foreach (var m in m_Map.GetMobilesInRange(m_Location, Core.GlobalMaxUpdateRange))
+        var viewRange = m_NetState.ViewRange;
+        foreach (var m in m_Map.GetMobilesInRange(m_Location, viewRange))
         {
-            if (m != this && Utility.InUpdateRange(m_Location, m.m_Location))
+            if (m != this && Utility.InViewRange(m_NetState, m.m_Location))
             {
                 m_NetState.SendRemoveEntity(m.Serial);
             }
         }
 
-        foreach (var item in m_Map.GetItemsInRange(m_Location, Core.GlobalMaxUpdateRange))
+        var maxRange = Math.Max(Core.GlobalMaxUpdateRange, Core.GlobalMaxViewRange);
+        foreach (var item in m_Map.GetItemsInRange(m_Location, maxRange))
         {
-            if (InRange(item.Location, item.GetUpdateRange(this)))
+            if (InRange(item.Location, item.GetViewRange(this)))
             {
                 m_NetState.SendRemoveEntity(item.Serial);
             }
@@ -7064,9 +7070,10 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
             return;
         }
 
-        foreach (var m in m_Map.GetMobilesInRange(m_Location, Core.GlobalMaxUpdateRange))
+        var viewRange = ns.ViewRange;
+        foreach (var m in m_Map.GetMobilesInRange(m_Location, viewRange))
         {
-            if (CanSee(m) && Utility.InUpdateRange(m_Location, m.m_Location))
+            if (CanSee(m) && Utility.InViewRange(ns, m.m_Location))
             {
                 ns.SendMobileIncoming(this, m);
 
@@ -7085,24 +7092,118 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
             }
         }
 
-        foreach (var item in m_Map.GetItemsInRange(m_Location, Core.GlobalMaxUpdateRange))
+        var maxRange = Math.Max(Core.GlobalMaxUpdateRange, Core.GlobalMaxViewRange);
+        foreach (var item in m_Map.GetItemsInRange(m_Location, maxRange))
         {
-            if (CanSee(item) && InRange(item.Location, item.GetUpdateRange(this)))
+            if (CanSee(item) && InRange(item.Location, item.GetViewRange(this)))
             {
                 item.SendInfoTo(ns);
             }
         }
 
+        var multiRange = Math.Max(Core.GlobalMaxUpdateRange, viewRange);
         var range = new Rectangle2D(
-            m_Location.X - Core.GlobalMaxUpdateRange,
-            m_Location.Y - Core.GlobalMaxUpdateRange,
-            Core.GlobalMaxUpdateRange * 2 + 1,
-            Core.GlobalMaxUpdateRange * 2 + 1
+            m_Location.X - multiRange,
+            m_Location.Y - multiRange,
+            multiRange * 2 + 1,
+            multiRange * 2 + 1
         );
 
         foreach (var multi in m_Map.GetMultisInBounds(range))
         {
             multi.SendInfoTo(ns);
+        }
+    }
+
+    public void SendViewRangeExpansion(int oldRange, int newRange)
+    {
+        var ns = m_NetState;
+
+        if (m_Map == null || ns == null || newRange <= oldRange)
+        {
+            return;
+        }
+
+        foreach (var m in m_Map.GetMobilesInRange(m_Location, newRange))
+        {
+            if (m != this && CanSee(m) && !Utility.InRange(m_Location, m.m_Location, oldRange) &&
+                Utility.InViewRange(ns, m.m_Location))
+            {
+                ns.SendMobileIncoming(this, m);
+
+                if (ns.StygianAbyss)
+                {
+                    ns.SendMobileHealthbar(m, Healthbar.Yellow);
+                    ns.SendMobileHealthbar(m, Healthbar.Poison);
+                }
+
+                if (m.IsDeadBondedPet)
+                {
+                    ns.SendBondedStatus(m.Serial, true);
+                }
+
+                m.SendOPLPacketTo(ns);
+            }
+        }
+
+        var maxRange = Math.Max(Core.GlobalMaxUpdateRange, Core.GlobalMaxViewRange);
+        foreach (var item in m_Map.GetItemsInRange(m_Location, maxRange))
+        {
+            var oldItemRange = item.GetViewRange(this, oldRange);
+            var newItemRange = item.GetViewRange(this, newRange);
+            if (CanSee(item) && !InRange(item.Location, oldItemRange) && InRange(item.Location, newItemRange))
+            {
+                item.SendInfoTo(ns);
+            }
+        }
+
+        if (newRange > Core.GlobalMaxUpdateRange)
+        {
+            var range = new Rectangle2D(
+                m_Location.X - newRange,
+                m_Location.Y - newRange,
+                newRange * 2 + 1,
+                newRange * 2 + 1
+            );
+
+            foreach (var multi in m_Map.GetMultisInBounds(range))
+            {
+                // Multis whose centers are within newRange were already handled by GetItemsInRange above.
+                if (CanSee(multi) && !InRange(multi.Location, multi.GetViewRange(this, newRange)))
+                {
+                    multi.SendInfoTo(ns);
+                }
+            }
+        }
+    }
+
+    public void SendViewRangeContraction(int oldRange, int newRange)
+    {
+        var ns = m_NetState;
+
+        if (m_Map == null || ns == null || newRange >= oldRange)
+        {
+            return;
+        }
+
+        foreach (var m in m_Map.GetMobilesInRange(m_Location, oldRange))
+        {
+            if (m != this && Utility.InRange(m_Location, m.m_Location, oldRange) &&
+                !Utility.InViewRange(ns, m.m_Location))
+            {
+                ns.SendRemoveEntity(m.Serial);
+            }
+        }
+
+        var maxRange = Math.Max(Core.GlobalMaxUpdateRange, Math.Max(Core.GlobalMaxViewRange, oldRange));
+        foreach (var item in m_Map.GetItemsInRange(m_Location, maxRange))
+        {
+            var oldItemRange = item.GetViewRange(this, oldRange);
+            var newItemRange = item.GetViewRange(this, newRange);
+            if (InRange(item.Location, oldItemRange) && !InRange(item.Location, newItemRange))
+            {
+                ns.SendRemoveEntity(item.Serial);
+            }
         }
     }
 
@@ -7214,7 +7315,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
 
         var removeEntity = stackalloc byte[OutgoingEntityPackets.RemoveEntityLength].InitializePacket();
 
-        foreach (var state in m_Map.GetClientsInRange(m_Location))
+        foreach (var state in m_Map.GetClientsInViewRange(m_Location))
         {
             var m = state.Mobile;
             if (!m.CanSee(this))
@@ -7464,12 +7565,12 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
 
         if (map != null)
         {
-            // First, send a remove message to everyone who can no longer see us. (inOldRange && !inNewRange)
+            // First, send a remove message to everyone who can no longer see us. (theirInOld && !theirInNew)
             var removeEntity = stackalloc byte[OutgoingEntityPackets.RemoveEntityLength].InitializePacket();
 
-            foreach (var ns in map.GetClientsInRange(oldLocation))
+            foreach (var ns in map.GetClientsInViewRange(oldLocation))
             {
-                if (ns != m_NetState && !Utility.InUpdateRange(newLocation, ns.Mobile.Location))
+                if (ns != m_NetState && !Utility.InViewRange(ns, newLocation))
                 {
                     OutgoingEntityPackets.CreateRemoveEntity(removeEntity, Serial);
                     ns.Send(removeEntity);
@@ -7481,66 +7582,73 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
             // Check to see if we are attached to a client
             if (ourState != null)
             {
-                // We are attached to a client, so it's a bit more complex. We need to send new items and people to ourself, and ourself to other clients
+                // We are attached to a client: handle asymmetric observer view ranges between us and nearby mobiles.
+                var maxRange = Math.Max(Core.GlobalMaxUpdateRange, Core.GlobalMaxViewRange);
 
-                foreach (var m in map.GetMobilesInRange(newLocation, Core.GlobalMaxUpdateRange))
+                foreach (var m in map.GetMobilesInRange(newLocation, maxRange))
                 {
                     if (m == this)
                     {
                         continue;
                     }
 
-                    if (!Utility.InUpdateRange(newLocation, m.m_Location))
-                    {
-                        continue;
-                    }
-
-                    var inOldRange = Utility.InUpdateRange(oldLocation, m.m_Location);
                     var ns = m.m_NetState;
+                    var theirInNew = ns != null && Utility.InViewRange(ns, newLocation);
+                    var ourInNew = Utility.InViewRange(newLocation, ourState, m.m_Location);
 
-                    if (ns != null &&
-                        (isTeleport && (!ns.HighSeas || !NoMoveHS) || !inOldRange) && m.CanSee(this))
-                    {
-                        ns.SendMobileIncoming(m, this);
-
-                        if (ns.StygianAbyss)
-                        {
-                            ns.SendMobileHealthbar(this, Healthbar.Poison);
-                            ns.SendMobileHealthbar(this, Healthbar.Yellow);
-                        }
-
-                        if (IsDeadBondedPet)
-                        {
-                            ns.SendBondedStatus(Serial, true);
-                        }
-
-                        SendOPLPacketTo(ns);
-                    }
-
-                    if (inOldRange || !CanSee(m))
+                    if (!theirInNew && !ourInNew)
                     {
                         continue;
                     }
 
-                    ourState.SendMobileIncoming(this, m);
-
-                    if (ourState.StygianAbyss)
+                    if (theirInNew)
                     {
-                        ourState.SendMobileHealthbar(m, Healthbar.Poison);
-                        ourState.SendMobileHealthbar(m, Healthbar.Yellow);
+                        var theirInOld = Utility.InViewRange(ns, oldLocation);
+                        if ((isTeleport && (!ns.HighSeas || !NoMoveHS) || !theirInOld) && m.CanSee(this))
+                        {
+                            ns.SendMobileIncoming(m, this);
+
+                            if (ns.StygianAbyss)
+                            {
+                                ns.SendMobileHealthbar(this, Healthbar.Poison);
+                                ns.SendMobileHealthbar(this, Healthbar.Yellow);
+                            }
+
+                            if (IsDeadBondedPet)
+                            {
+                                ns.SendBondedStatus(Serial, true);
+                            }
+
+                            SendOPLPacketTo(ns);
+                        }
                     }
 
-                    if (m.IsDeadBondedPet)
+                    if (ourInNew)
                     {
-                        ourState.SendBondedStatus(m.Serial, true);
-                    }
+                        var ourInOld = Utility.InViewRange(oldLocation, ourState, m.m_Location);
+                        if (!ourInOld && CanSee(m))
+                        {
+                            ourState.SendMobileIncoming(this, m);
 
-                    m.SendOPLPacketTo(ourState);
+                            if (ourState.StygianAbyss)
+                            {
+                                ourState.SendMobileHealthbar(m, Healthbar.Poison);
+                                ourState.SendMobileHealthbar(m, Healthbar.Yellow);
+                            }
+
+                            if (m.IsDeadBondedPet)
+                            {
+                                ourState.SendBondedStatus(m.Serial, true);
+                            }
+
+                            m.SendOPLPacketTo(ourState);
+                        }
+                    }
                 }
 
-                foreach (var item in map.GetItemsInRange(newLocation, Core.GlobalMaxUpdateRange))
+                foreach (var item in map.GetItemsInRange(newLocation, maxRange))
                 {
-                    var range = item.GetUpdateRange(this);
+                    var range = item.GetViewRange(this);
                     var loc = item.Location;
 
                     if (!Utility.InRange(oldLocation, loc, range) && Utility.InRange(newLocation, loc, range) &&
@@ -7552,11 +7660,11 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
             }
             else
             {
-                // We're not attached to a client, so simply send an Incoming
-                foreach (var ns in map.GetClientsInRange(newLocation))
+                // Not attached to a client (NPC): send Incoming to observers whose ViewRange now covers newLocation.
+                foreach (var ns in map.GetClientsInViewRange(newLocation))
                 {
                     var m = ns.Mobile;
-                    if ((isTeleport && (!ns.HighSeas || !NoMoveHS) || !Utility.InUpdateRange(oldLocation, m.Location)) &&
+                    if ((isTeleport && (!ns.HighSeas || !NoMoveHS) || !Utility.InViewRange(ns, oldLocation)) &&
                         m.CanSee(this))
                     {
                         ns.SendMobileIncoming(m, this);
@@ -7633,7 +7741,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
             return;
         }
 
-        foreach (var state in m_Map.GetClientsInRange(m_Location))
+        foreach (var state in m_Map.GetClientsInViewRange(m_Location))
         {
             var m = state.Mobile;
             if (m.CanSee(this))
@@ -8030,7 +8138,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
     /// <param name="from"></param>
     public virtual void OnStatsQuery(Mobile from)
     {
-        if (from.Map == Map && Utility.InUpdateRange(Location, from.Location) && from.CanSee(this))
+        if (from.Map == Map && Utility.InViewRange(from, Location) && from.CanSee(this))
         {
             from.m_NetState.SendMobileStatus(from, this);
         }

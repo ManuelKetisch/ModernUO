@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ModernUO.Serialization;
+using Server.Engines.ModernProtocol;
 using Server.Items;
 using Server.Mobiles;
 using Server.Spells;
@@ -236,7 +237,15 @@ namespace Server
                 SpellHelper.DoLeech(totalDamage, from, m);
             }
 
-            m.Damage(totalDamage, from);
+            var element = ignoreArmor && phys == 0 && fire == 0 && cold == 0 && pois == 0 && nrgy == 0
+                ? CombatEventElement.Direct
+                : CombatEventEmitter.ResolveDominantElement(phys, fire, cold, pois, nrgy, direct);
+
+            using (CombatEventEmitter.BeginDamageScope(m, from, element))
+            {
+                m.Damage(totalDamage, from);
+            }
+
             return totalDamage;
         }
 

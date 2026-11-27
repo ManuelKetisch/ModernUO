@@ -16,6 +16,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using Server.Collections;
+using Server.Engines.Telegraphs;
 using Server.Items;
 using MoveImpl = Server.Movement.MovementImpl;
 using Moves = Server.Movement.Movement;
@@ -51,6 +52,11 @@ public abstract partial class BaseAI
     private IPoint3D _moveIntentPoint;
     private int _moveIntentRange;
     private long _moveIntentExpire;
+
+    internal const int MaxTelegraphDodgeSearchRadius = 12;
+
+    private Point3D? _dodgeSafeGoal;
+    private IPoint3D _dodgeSafePoint;
 
     // Inflates a step delay while badly hurt; computed from the passed base so it cannot
     // compound across steps. Damage slows steps, never decisions.
@@ -558,6 +564,170 @@ public abstract partial class BaseAI
     {
         ResetApproach();
         ClearMoveIntent();
+        ClearTelegraphDodgeGoal();
+    }
+
+    internal void ClearTelegraphDodgeGoal()
+    {
+        _dodgeSafeGoal = null;
+        _dodgeSafePoint = null;
+    }
+
+    /// <summary>
+    /// Queries active hostile <see cref="TelegraphZone"/> bounds at the companion's current tile and steers
+    /// immediately toward the nearest safe tile outside AoE danger. Also holds melee companions at the safe
+    /// perimeter when stepping toward their target would re-enter an active hostile telegraph.
+    /// </summary>
+    internal bool TryDodgeActiveTelegraph()
+    {
+        if (Mobile.Deleted || !Mobile.Alive || Mobile.IsDeadPet || Mobile.DisallowAllMoves ||
+            Mobile.Map == null || Mobile.Map == Map.Internal)
+        {
+            ClearTelegraphDodgeGoal();
+            return false;
+        }
+
+        var map = Mobile.Map;
+        var current = Mobile.Location;
+        if (!TelegraphZone.IsPointInDanger(map, current, out _))
+        {
+            ClearTelegraphDodgeGoal();
+            return ShouldHoldAtTelegraphPerimeter(map, current);
+        }
+
+        Point3D safeTile;
+        if (_dodgeSafeGoal.HasValue &&
+            !TelegraphZone.IsPointInDanger(map, _dodgeSafeGoal.Value, out _) &&
+            Mobile.InRange(_dodgeSafeGoal.Value, MaxTelegraphDodgeSearchRadius))
+        {
+            safeTile = _dodgeSafeGoal.Value;
+        }
+        else if (TelegraphZone.TryFindNearestSafeTile(map, current, MaxTelegraphDodgeSearchRadius, out safeTile))
+        {
+            _dodgeSafeGoal = safeTile;
+            _dodgeSafePoint = safeTile;
+        }
+        else
+        {
+            ClearTelegraphDodgeGoal();
+            return false;
+        }
+
+        if (current == safeTile)
+        {
+            ClearTelegraphDodgeGoal();
+            return false;
+        }
+
+        if (TryAdvanceTowardSafeTile(map, safeTile))
+        {
+            return true;
+        }
+
+        // Primary safe tile was unreachable (blocked geometry); try one alternate safe tile before yielding.
+        var failedTile = safeTile;
+        ClearTelegraphDodgeGoal();
+        if (TelegraphZone.TryFindNearestSafeTile(
+                map,
+                current,
+                MaxTelegraphDodgeSearchRadius,
+                out var altTile,
+                tileValidator: p => p != failedTile
+            ))
+        {
+            _dodgeSafeGoal = altTile;
+            _dodgeSafePoint = altTile;
+            if (TryAdvanceTowardSafeTile(map, altTile))
+            {
+                return true;
+            }
+        }
+
+        ClearTelegraphDodgeGoal();
+        return false;
+    }
+
+    private bool TryAdvanceTowardSafeTile(Map map, Point3D safeTile)
+    {
+        Mobile.SetCurrentSpeedToActive();
+
+        var distBefore = Mobile.GetDistanceToSqrt(safeTile);
+        var res = DoMoveImpl(Mobile.GetDirectionTo(safeTile), true);
+        if (res == MoveResult.BadState)
+        {
+            Mobile.SetCurrentSpeedToActive();
+            RenewMoveIntent(null, _dodgeSafePoint, 0);
+            return true;
+        }
+
+        if (res == MoveResult.Success && Mobile.GetDistanceToSqrt(safeTile) < distBefore)
+        {
+            if (!TelegraphZone.IsPointInDanger(map, Mobile.Location, out _))
+            {
+                ClearTelegraphDodgeGoal();
+            }
+            else
+            {
+                // Preserve active sprint cadence for non-warmode Stay/None pets while still exiting danger.
+                Mobile.SetCurrentSpeedToActive();
+                RenewMoveIntent(null, _dodgeSafePoint, 0);
+            }
+
+            return true;
+        }
+
+        if (_dodgeSafePoint != null && MoveToPoint(_dodgeSafePoint, 0))
+        {
+            if (!TelegraphZone.IsPointInDanger(map, Mobile.Location, out _))
+            {
+                ClearTelegraphDodgeGoal();
+            }
+            else
+            {
+                Mobile.SetCurrentSpeedToActive();
+            }
+
+            return true;
+        }
+
+        if (!TelegraphZone.IsPointInDanger(map, Mobile.Location, out _))
+        {
+            ClearTelegraphDodgeGoal();
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool ShouldHoldAtTelegraphPerimeter(Map map, Point3D current)
+    {
+        if (TelegraphZone.ActiveZoneCount == 0)
+        {
+            return false;
+        }
+
+        var chaseTarget = Mobile.Combatant ??
+                          (Mobile.ControlOrder is OrderType.Attack or OrderType.Follow ? Mobile.ControlTarget : null);
+        if (chaseTarget is not { Deleted: false, Alive: true } || chaseTarget.Map != map ||
+            Mobile.InRange(chaseTarget, Mobile.RangeFight))
+        {
+            return false;
+        }
+
+        var dir = Mobile.GetDirectionTo(chaseTarget);
+        var nextX = current.X;
+        var nextY = current.Y;
+        Moves.Offset(dir, ref nextX, ref nextY);
+        var nextZ = map.Tiles.MapStream != null ? map.GetAverageZ(nextX, nextY) : current.Z;
+
+        if (!TelegraphZone.IsPointInDanger(map, new Point3D(nextX, nextY, nextZ), out _))
+        {
+            return false;
+        }
+
+        Mobile.Direction = dir;
+        ClearMoveIntent();
+        return true;
     }
 
     private void RenewMoveIntent(Mobile target, IPoint3D point, int range)

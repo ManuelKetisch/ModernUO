@@ -26,6 +26,9 @@ public abstract partial class BaseAI
 {
     // How far a guarding pet may drift from its master before it closes the gap.
     internal const int GuardRange = 3;
+    internal const int DefensiveScanRange = 8;
+    internal const int TauntRange = 8;
+    internal const long TauntCooldownMs = 3000;
 
     // Last-known-position tracking: recorded while the combatant is in LOS; drives the
     // guard-time investigation and the instant re-engage.
@@ -45,6 +48,8 @@ public abstract partial class BaseAI
     private long _guardStopTick;
     private long _investigateStopTick;
     private bool _investigating;
+    private long _lastTauntTick;
+    private bool _hasTaunted;
 
     public PathFollower Path { get; protected set; }
     public AITimer AITimer { get; }
@@ -143,6 +148,14 @@ public abstract partial class BaseAI
             return false;
         }
 
+        if (Mobile.Controlled && Mobile.TacticalDirective == PetTacticalDirective.Passive)
+        {
+            DebugSay("Passive directive; standing down.");
+            Mobile.Warmode = false;
+            Mobile.Combatant = null;
+            return false;
+        }
+
         // Only a creature somebody can command has been told anything; wild creatures rest on None.
         var toldToStandDown = Mobile.ControlMaster != null && Mobile.Commandable &&
                               IsStandDownOrder(Mobile.ControlOrder);
@@ -156,7 +169,8 @@ public abstract partial class BaseAI
 
         PreferCloserAggressor(aggressor);
 
-        if (aggressor.ChangingCombatant && toldToStandDown)
+        if (aggressor.ChangingCombatant && toldToStandDown &&
+            Mobile.TacticalDirective != PetTacticalDirective.Defensive)
         {
             // With stand-down off, a resting pet answers a direct attack with a full Attack order.
             Mobile.IssueOrder(OrderType.Attack, null, aggressor);
@@ -275,6 +289,23 @@ public abstract partial class BaseAI
         if (CheckFlee())
         {
             return true;
+        }
+
+        if (Mobile.Controlled && !Mobile.IsDeadPet)
+        {
+            var directive = Mobile.TacticalDirective;
+            if (directive == PetTacticalDirective.Passive)
+            {
+                StandDownPassive();
+            }
+            else if (directive == PetTacticalDirective.DodgeTelegraph && TryDodgeActiveTelegraph())
+            {
+                return true;
+            }
+            else if (directive == PetTacticalDirective.TauntHold)
+            {
+                TryTauntHoldTarget();
+            }
         }
 
         if (_action == ActionType.Combat)
@@ -476,6 +507,13 @@ public abstract partial class BaseAI
 
     public virtual bool DoActionCombat()
     {
+        if (Mobile.Controlled && Mobile.TacticalDirective == PetTacticalDirective.Passive)
+        {
+            StandDownPassive();
+            Action = ActionType.Wander;
+            return true;
+        }
+
         if (Core.AOS && CheckHerding())
         {
             this.DebugSayFormatted($"I am being herded by {Mobile.ControlTarget?.Name ?? "Unknown"}.");
@@ -929,9 +967,16 @@ public abstract partial class BaseAI
 
     private bool HandleControlled()
     {
+        if (Mobile.TacticalDirective == PetTacticalDirective.Passive)
+        {
+            Mobile.FocusMob = null;
+            return false;
+        }
+
         if (Mobile.ControlOrder == OrderType.Guard)
         {
-            Mobile.FocusMob = FindGuardTarget();
+            var scanRange = Mobile.TacticalDirective == PetTacticalDirective.Defensive ? DefensiveScanRange : -1;
+            Mobile.FocusMob = FindGuardTarget(scanRange);
             return Mobile.FocusMob != null;
         }
 
@@ -1205,5 +1250,194 @@ public abstract partial class BaseAI
     public virtual void OnCurrentSpeedChanged()
     {
         AITimer.OnSpeedChanged();
+    }
+
+    internal void StandDownPassive()
+    {
+        Mobile.FocusMob = null;
+        Mobile.Warmode = false;
+        Mobile.Combatant = null;
+        Mobile.TacticalTarget = null;
+    }
+
+    internal bool CanTauntTarget(Mobile target) =>
+        target is BaseCreature targetBc &&
+        !targetBc.Deleted &&
+        targetBc.Alive &&
+        !targetBc.Player &&
+        !targetBc.Controlled &&
+        !targetBc.Summoned &&
+        !targetBc.IsDeadPet &&
+        !targetBc.Blessed &&
+        !targetBc.IsInvulnerable &&
+        !targetBc.Unprovokable &&
+        !targetBc.BardPacified &&
+        targetBc is not BaseVendor &&
+        !IsGuardAlly(targetBc);
+
+    internal bool IsActiveThreatToMasterOrSelf(Mobile target)
+    {
+        if (target == null || target.Deleted || !target.Alive || IsGuardAlly(target))
+        {
+            return false;
+        }
+
+        var master = Mobile.ControlMaster;
+        if (target.Combatant == Mobile || master != null && target.Combatant == master)
+        {
+            return true;
+        }
+
+        if (IsAggressor(target) || IsAggressed(target))
+        {
+            return true;
+        }
+
+        var masterAggressors = master?.Aggressors;
+        if (masterAggressors != null)
+        {
+            for (var i = 0; i < masterAggressors.Count; i++)
+            {
+                if (masterAggressors[i].Attacker == target)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    internal bool TryTauntHoldTarget(bool ignoreCooldown = false)
+    {
+        if (!Mobile.Controlled || Mobile.Deleted || !Mobile.Alive || Mobile.IsDeadPet || Mobile.BardPacified ||
+            Mobile.Map == null || Mobile.Map == Map.Internal)
+        {
+            return false;
+        }
+
+        var nowTick = Core.TickCount;
+        if (!ignoreCooldown && _hasTaunted && nowTick - _lastTauntTick < TauntCooldownMs)
+        {
+            return false;
+        }
+
+        BaseCreature targetBc = null;
+        if (CanTauntTarget(Mobile.Combatant))
+        {
+            targetBc = (BaseCreature)Mobile.Combatant;
+        }
+        else if (CanTauntTarget(Mobile.TacticalTarget))
+        {
+            targetBc = (BaseCreature)Mobile.TacticalTarget;
+        }
+        else
+        {
+            var guardTarget = FindGuardTarget(TauntRange);
+            if (CanTauntTarget(guardTarget))
+            {
+                targetBc = (BaseCreature)guardTarget;
+            }
+        }
+
+        if (targetBc == null || targetBc.Map != Mobile.Map || !Mobile.InRange(targetBc, TauntRange) ||
+            !Mobile.InLOS(targetBc) || !Mobile.CanBeHarmful(targetBc, false))
+        {
+            return false;
+        }
+
+        Mobile.Combatant = targetBc;
+        Mobile.FocusMob = targetBc;
+        Mobile.Warmode = true;
+        Action = ActionType.Combat;
+
+        targetBc.Combatant = Mobile;
+        targetBc.Warmode = true;
+        if (targetBc.AIObject != null)
+        {
+            targetBc.AIObject.Action = ActionType.Combat;
+        }
+
+        _lastTauntTick = nowTick;
+        _hasTaunted = true;
+        return true;
+    }
+
+    internal void OnTacticalDirectiveChanged(PetTacticalDirective directive, Mobile target)
+    {
+        if (directive != PetTacticalDirective.DodgeTelegraph)
+        {
+            ClearTelegraphDodgeGoal();
+        }
+
+        Mobile.TacticalTarget = directive == PetTacticalDirective.Passive ? null : target;
+
+        switch (directive)
+        {
+            case PetTacticalDirective.Passive:
+                {
+                    StandDownPassive();
+                    if (Mobile.ControlOrder is OrderType.Attack or OrderType.Guard)
+                    {
+                        var master = Mobile.ControlMaster;
+                        Mobile.ControlTarget = master;
+                        Mobile.SetControlOrder(master != null ? OrderType.Follow : OrderType.Stay, null, false);
+                    }
+
+                    break;
+                }
+            case PetTacticalDirective.Defensive:
+                {
+                    if (Mobile.Combatant != null && !IsActiveThreatToMasterOrSelf(Mobile.Combatant))
+                    {
+                        Mobile.FocusMob = null;
+                        Mobile.Warmode = false;
+                        Mobile.Combatant = null;
+                    }
+
+                    break;
+                }
+            case PetTacticalDirective.DodgeTelegraph:
+                {
+                    if (Mobile.Alive && !Mobile.IsDeadPet)
+                    {
+                        TryDodgeActiveTelegraph();
+                    }
+
+                    break;
+                }
+            case PetTacticalDirective.TauntHold:
+                {
+                    if (Mobile.Alive && !Mobile.IsDeadPet)
+                    {
+                        if (target != null && CanTauntTarget(target) && Mobile.CanBeHarmful(target, false))
+                        {
+                            Mobile.Combatant = target;
+                            Mobile.FocusMob = target;
+                            Mobile.Warmode = true;
+                            Action = ActionType.Combat;
+                        }
+
+                        TryTauntHoldTarget(true);
+                    }
+
+                    break;
+                }
+            case PetTacticalDirective.Aggressive:
+                {
+                    if (Mobile.Alive && !Mobile.IsDeadPet && target != null && !IsGuardAlly(target) &&
+                        IsValidFocusMob(target) && Mobile.CanBeHarmful(target, false))
+                    {
+                        Mobile.Combatant = target;
+                        Mobile.FocusMob = target;
+                        Mobile.Warmode = true;
+                        Action = ActionType.Combat;
+                    }
+
+                    break;
+                }
+        }
+
+        AITimer.Prod();
     }
 }

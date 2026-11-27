@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "lootTables": [
+    {
+      "id": "britannia_ash_raider_loot",
+      "rollsMin": 1,
+      "rollsMax": 2,
+      "entries": [
+        {
+          "weight": 50,
+          "dropChance": 1.0,
+          "kind": "Gold",
+          "minAmount": 75,
+          "maxAmount": 150,
+          "scalingTierMin": 0
+        },
+        {
+          "weight": 25,
+          "dropChance": 0.85,
+          "kind": "Archetype",
+          "definitionId": "britannia_iron_dirk",
+          "minAmount": 1,
+          "maxAmount": 1,
+          "scalingTierMin": 0
+        },
+        {
+          "weight": 25,
+          "dropChance": 1.0,
+          "kind": "ClrType",
+          "typeName": "Bandage",
+          "minAmount": 5,
+          "maxAmount": 12,
+          "scalingTierMin": 0
+        },
+        {
+          "weight": 30,
+          "dropChance": 1.0,
+          "kind": "Archetype",
+          "definitionId": "britannia_obsidian_cuirass",
+          "minAmount": 1,
+          "maxAmount": 1,
+          "scalingTierMin": 2
+        }
+      ],
+      "attachToCreatures": [
+        "OrcCaptain"
+      ]
+    }
+  ]
+}

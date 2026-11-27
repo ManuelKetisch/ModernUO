@@ -62,6 +62,49 @@ public abstract partial class BaseAI
         }
 
         list.Add(new InternalEntry(3006118, 14, OrderType.Release, true)); // Release
+        list.Add(new TacticalDirectiveEntry(Mobile, !isDeadPet));
+    }
+
+    internal sealed class TacticalDirectiveEntry : ContextMenuEntry
+    {
+        // Cliloc 3006168 ("Toggle Special Moves") serves as the stock-client tactical stance toggle entry.
+        public const int EntryCliloc = 3006168;
+
+        public PetTacticalDirective NextDirective { get; }
+
+        public TacticalDirectiveEntry(BaseCreature pet, bool enabled) : base(EntryCliloc, 14)
+        {
+            NextDirective = GetNextDirective(pet.TacticalDirective);
+            Enabled = enabled;
+        }
+
+        public static PetTacticalDirective GetNextDirective(PetTacticalDirective current) =>
+            current switch
+            {
+                PetTacticalDirective.Aggressive => PetTacticalDirective.Defensive,
+                PetTacticalDirective.Defensive => PetTacticalDirective.Passive,
+                PetTacticalDirective.Passive => PetTacticalDirective.DodgeTelegraph,
+                PetTacticalDirective.DodgeTelegraph => PetTacticalDirective.TauntHold,
+                _ => PetTacticalDirective.Aggressive
+            };
+
+        public override void OnClick(Mobile from, IEntity target)
+        {
+            if (!from.CheckAlive() || target is not BaseCreature bc || bc.Deleted || !bc.Controlled || bc.IsDeadPet)
+            {
+                return;
+            }
+
+            if (from != bc.ControlMaster)
+            {
+                return;
+            }
+
+            if (bc.CheckControlChance(from))
+            {
+                bc.TrySetTacticalDirective(from, GetNextDirective(bc.TacticalDirective), notifyOwner: true);
+            }
+        }
     }
 
     private void AddPetFriendEntries(ref PooledRefList<ContextMenuEntry> list)

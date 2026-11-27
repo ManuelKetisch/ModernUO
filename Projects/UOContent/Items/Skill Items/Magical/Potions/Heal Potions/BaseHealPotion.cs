@@ -1,5 +1,6 @@
 using System;
 using ModernUO.Serialization;
+using Server.Engines.ModernProtocol;
 
 namespace Server.Items;
 
@@ -19,7 +20,13 @@ public abstract partial class BaseHealPotion : BasePotion
         var min = Scale(from, MinHeal);
         var max = Scale(from, MaxHeal);
 
+        var hitsBefore = from.Hits;
         from.Heal(Utility.RandomMinMax(min, max));
+        var healed = from.Hits - hitsBefore;
+        if (healed > 0)
+        {
+            CombatEventEmitter.EmitHeal(from, from, healed);
+        }
     }
 
     public override bool CanDrink(Mobile from)
@@ -59,6 +66,8 @@ public abstract partial class BaseHealPotion : BasePotion
 
         PlayDrinkEffect(from);
 
-        Timer.StartTimer(TimeSpan.FromSeconds(Delay), from.EndAction<BaseHealPotion>);
+        var delay = TimeSpan.FromSeconds(Delay);
+        Timer.StartTimer(delay, from.EndAction<BaseHealPotion>);
+        CastAndCooldownSync.SendPotionCooldown(from, PotionEffect, delay);
     }
 }

@@ -12,6 +12,7 @@ using System.Text;
 using System.Xml;
 using Server.Buffers;
 using Server.Collections;
+using Server.Network;
 using Server.Random;
 using Server.Text;
 
@@ -544,6 +545,60 @@ public static partial class Utility
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool InUpdateRange(Point3D p1, Point3D p2) => InRange(p1, p2, Core.GlobalUpdateRange);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool InViewRange(NetState observer, Point2D target)
+    {
+        var m = observer?.Mobile;
+        return m != null && InRange(m.Location.m_X, m.Location.m_Y, target.m_X, target.m_Y, observer.ViewRange);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool InViewRange(NetState observer, Point3D target)
+    {
+        var m = observer?.Mobile;
+        return m != null && InRange(m.Location.m_X, m.Location.m_Y, target.m_X, target.m_Y, observer.ViewRange);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool InViewRange(Mobile observer, Point2D target) =>
+        observer != null && InRange(
+            observer.Location.m_X,
+            observer.Location.m_Y,
+            target.m_X,
+            target.m_Y,
+            observer.NetState?.ViewRange ?? Core.GlobalUpdateRange
+        );
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool InViewRange(Mobile observer, Point3D target) =>
+        observer != null && InRange(
+            observer.Location.m_X,
+            observer.Location.m_Y,
+            target.m_X,
+            target.m_Y,
+            observer.NetState?.ViewRange ?? Core.GlobalUpdateRange
+        );
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool InViewRange(Point3D observerLocation, NetState observer, Point3D target) =>
+        InRange(
+            observerLocation.m_X,
+            observerLocation.m_Y,
+            target.m_X,
+            target.m_Y,
+            observer?.ViewRange ?? Core.GlobalUpdateRange
+        );
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool InViewRange(Point3D observerLocation, Mobile observer, Point3D target) =>
+        InRange(
+            observerLocation.m_X,
+            observerLocation.m_Y,
+            target.m_X,
+            target.m_Y,
+            observer?.NetState?.ViewRange ?? Core.GlobalUpdateRange
+        );
 
     // Optimized method for handling 50% random chances in succession up to a maximum
     public static int CoinFlips(int amount, int maximum)

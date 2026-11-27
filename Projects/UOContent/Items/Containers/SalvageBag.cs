@@ -3,6 +3,7 @@ using ModernUO.Serialization;
 using Server.Collections;
 using Server.ContextMenus;
 using Server.Engines.Craft;
+using Server.Engines.DataDriven;
 
 namespace Server.Items;
 
@@ -42,6 +43,10 @@ public partial class SalvageBag : Bag
         }
     }
 
+    internal bool TryResmeltItem(Mobile from, Item item, CraftResource resource) => Resmelt(from, item, resource);
+
+    internal bool HasResmeltables() => Resmeltables();
+
     private bool Resmelt(Mobile from, Item item, CraftResource resource)
     {
         try
@@ -58,16 +63,30 @@ public partial class SalvageBag : Bag
                 return false;
             }
 
-            var craftItem = DefBlacksmithy.CraftSystem.CraftItems.SearchFor(item.GetType());
+            var craftItem = DefBlacksmithy.CraftSystem.SearchForItem(item);
 
-            if (craftItem == null || craftItem.Resources.Count == 0)
+            if (craftItem == null || craftItem.Resources.Count == 0 || !craftItem.CanResmelt ||
+                craftItem.IsStaleDataDriven())
             {
                 return false;
             }
 
             var craftResource = craftItem.Resources[0];
+            var effectiveResourceAmount = craftResource.Amount;
+            var isDataDriven = item is IDataDrivenItem;
 
-            if (craftResource.Amount < 2)
+            if (item is IDataDrivenItem dataDriven)
+            {
+                // Fail closed for uncrafted/zero-provenance items and cap by mint-time cost across reloads.
+                if (!item.PlayerConstructed || dataDriven.CraftedPrimaryResourceAmount < 2)
+                {
+                    return false;
+                }
+
+                effectiveResourceAmount = Math.Min(craftResource.Amount, dataDriven.CraftedPrimaryResourceAmount);
+            }
+
+            if (effectiveResourceAmount < 2)
             {
                 return false; // Not enough metal to resmelt
             }
@@ -97,8 +116,13 @@ public partial class SalvageBag : Bag
                     mining = 100.0;
                 }
 
-                var amount = ((4 + mining) * craftResource.Amount - 4) * 0.0068;
-                if (amount < 2)
+                var amount = ((4 + mining) * effectiveResourceAmount - 4) * 0.0068;
+                if (isDataDriven)
+                {
+                    var maxRefund = effectiveResourceAmount / 2;
+                    ingot.Amount = Math.Clamp((int)amount, 1, maxRefund);
+                }
+                else if (amount < 2)
                 {
                     ingot.Amount = 2;
                 }
@@ -141,11 +165,27 @@ public partial class SalvageBag : Bag
     {
         foreach (var i in Items)
         {
-            return i?.Deleted == false && (
-                i is BaseWeapon weapon && CraftResources.GetType(weapon.Resource) == CraftResourceType.Metal ||
+            if (i?.Deleted != false)
+            {
+                continue;
+            }
+
+            if (i is IDataDrivenItem dataDriven)
+            {
+                var craftItem = DefBlacksmithy.CraftSystem?.SearchForItem(i);
+                if (craftItem == null || !craftItem.CanResmelt || craftItem.IsStaleDataDriven() ||
+                    !i.PlayerConstructed || dataDriven.CraftedPrimaryResourceAmount < 2)
+                {
+                    continue;
+                }
+            }
+
+            if (i is BaseWeapon weapon && CraftResources.GetType(weapon.Resource) == CraftResourceType.Metal ||
                 i is BaseArmor armor && CraftResources.GetType(armor.Resource) == CraftResourceType.Metal ||
-                i is DragonBardingDeed
-            );
+                i is DragonBardingDeed)
+            {
+                return true;
+            }
         }
 
         return false;

@@ -1,5 +1,6 @@
 using System;
 using Server.ContextMenus;
+using Server.Engines.ModernProtocol;
 using Server.Engines.PetProgression;
 using Server.Items;
 
@@ -149,6 +150,11 @@ public partial class BaseCreature
             PetProgressLevel = level;
             PetAbilityPoints = points;
             ControlMaster?.SendMessage($"{Name} reached level {level}.");
+
+            if (previousLevel < PetCombatRoleLevel && level >= PetCombatRoleLevel)
+            {
+                PetDirectiveHandler.SendDirectiveSync(ControlMaster?.NetState, this);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Server.Engines.DataDriven;
 using Server.Items;
 
 namespace Server.Engines.Craft
@@ -13,7 +14,10 @@ namespace Server.Engines.Craft
 
     public abstract class CraftSystem
     {
+        private static readonly List<CraftSystem> _registeredSystems = [];
+
         private readonly Dictionary<Mobile, CraftContext> m_ContextTable = new();
+        private readonly HashSet<CraftGroup> _dataDrivenGroups = [];
         private readonly List<int> m_RareRecipes;
         private readonly List<int> m_Recipes;
 
@@ -32,6 +36,195 @@ namespace Server.Engines.Craft
             m_RareRecipes = new List<int>();
 
             InitCraftList();
+
+            RegisterSystem(this);
+            ApplyDataDrivenRecipes();
+        }
+
+        private static void RegisterSystem(CraftSystem system)
+        {
+            if (!_registeredSystems.Contains(system))
+            {
+                _registeredSystems.Add(system);
+            }
+        }
+
+        public static void ReloadAllDataDrivenRecipes()
+        {
+            for (var i = 0; i < _registeredSystems.Count; i++)
+            {
+                var system = _registeredSystems[i];
+                system.ClearDataDrivenRecipes();
+                system.ApplyDataDrivenRecipes();
+                system.ResetContextsForReload();
+            }
+        }
+
+        public CraftItem SearchForItem(Item item)
+        {
+            if (item == null)
+            {
+                return null;
+            }
+
+            if (item is IDataDrivenItem dataDriven)
+            {
+                var recipeId = dataDriven.CraftedRecipeId;
+                if (!string.IsNullOrEmpty(recipeId))
+                {
+                    for (var i = 0; i < CraftItems.Count; i++)
+                    {
+                        var craftItem = CraftItems[i];
+                        if (string.Equals(craftItem.DataDrivenRecipeId, recipeId, StringComparison.Ordinal))
+                        {
+                            return craftItem;
+                        }
+                    }
+
+                    // Fail closed when mint-time recipe provenance no longer exists in this system.
+                    return null;
+                }
+
+                var definitionId = dataDriven.DefinitionId;
+                if (!string.IsNullOrEmpty(definitionId))
+                {
+                    for (var i = 0; i < CraftItems.Count; i++)
+                    {
+                        var craftItem = CraftItems[i];
+                        if (string.Equals(craftItem.DataDrivenDefinitionId, definitionId, StringComparison.Ordinal))
+                        {
+                            return craftItem;
+                        }
+                    }
+                }
+
+                // Fail closed: never fall back to shared CLR host type matching.
+                return null;
+            }
+
+            return CraftItems.SearchFor(item.GetType());
+        }
+
+        public void ClearDataDrivenRecipes()
+        {
+            for (var i = CraftItems.Count - 1; i >= 0; i--)
+            {
+                if (CraftItems[i].IsDataDriven)
+                {
+                    CraftItems.RemoveAt(i);
+                }
+            }
+
+            for (var i = CraftGroups.Count - 1; i >= 0; i--)
+            {
+                var group = CraftGroups[i];
+                for (var j = group.CraftItems.Count - 1; j >= 0; j--)
+                {
+                    if (group.CraftItems[j].IsDataDriven)
+                    {
+                        group.CraftItems.RemoveAt(j);
+                    }
+                }
+
+                if (group.CraftItems.Count == 0 && _dataDrivenGroups.Remove(group))
+                {
+                    CraftGroups.RemoveAt(i);
+                }
+            }
+        }
+
+        public void ApplyDataDrivenRecipes()
+        {
+            ClearDataDrivenRecipes();
+
+            var recipes = BritanniaDataCatalog.GetRecipesForCraftSystem(this);
+            if (recipes.Count == 0)
+            {
+                return;
+            }
+
+            var generation = BritanniaDataCatalog.CatalogGeneration;
+
+            for (var i = 0; i < recipes.Count; i++)
+            {
+                var recipe = recipes[i];
+                var hostType = recipe.HostKind switch
+                {
+                    RecipeHostKind.Weapon  => typeof(DataDrivenWeapon),
+                    RecipeHostKind.Armor   => typeof(DataDrivenArmor),
+                    RecipeHostKind.ClrType => recipe.ResolvedClrType,
+                    _                      => null
+                };
+
+                if (hostType == null || recipe.Resources == null || recipe.Resources.Count == 0)
+                {
+                    continue;
+                }
+
+                var itemId = recipe.ItemId > 0 ? recipe.ItemId : -1;
+                var craftItem = new CraftItem(hostType, recipe.Group, recipe.Name, itemId)
+                {
+                    DataDrivenRecipeId = recipe.Id,
+                    DataDrivenDefinitionId = recipe.HostKind == RecipeHostKind.ClrType ? null : recipe.DefinitionId,
+                    CatalogGeneration = generation,
+                    UseAllRes = recipe.OptionalFlags?.UseAllRes ?? false,
+                    NeedHeat = recipe.OptionalFlags?.NeedHeat ?? false,
+                    NeedOven = recipe.OptionalFlags?.NeedOven ?? false,
+                    ForceNonExceptional = recipe.OptionalFlags?.ForceNonExceptional ?? false,
+                    CanEnhance = recipe.OptionalFlags?.CanEnhance ?? false,
+                    CanResmelt = recipe.OptionalFlags?.CanResmelt ?? false
+                };
+
+                if (recipe.HostKind == RecipeHostKind.Weapon)
+                {
+                    var defId = recipe.DefinitionId;
+                    craftItem.CustomFactory = () => new DataDrivenWeapon(defId);
+                }
+                else if (recipe.HostKind == RecipeHostKind.Armor)
+                {
+                    var defId = recipe.DefinitionId;
+                    craftItem.CustomFactory = () => new DataDrivenArmor(defId);
+                }
+
+                for (var r = 0; r < recipe.Resources.Count; r++)
+                {
+                    var res = recipe.Resources[r];
+                    if (res.ResolvedType == null || res.Amount <= 0)
+                    {
+                        continue;
+                    }
+
+                    var resName = string.IsNullOrEmpty(res.Name) ? res.ResolvedType.Name : res.Name;
+                    TextDefinition resMessage = string.IsNullOrEmpty(res.Message) ? "" : res.Message;
+                    craftItem.AddRes(res.ResolvedType, resName, res.Amount, resMessage);
+                }
+
+                if (craftItem.Resources.Count == 0)
+                {
+                    continue;
+                }
+
+                craftItem.AddSkill(MainSkill, recipe.MinSkill, recipe.MaxSkill);
+
+                DoGroup(recipe.Group, craftItem, trackAsDataDriven: true);
+                CraftItems.Add(craftItem);
+            }
+        }
+
+        public void ResetContextsForReload()
+        {
+            foreach (var context in m_ContextTable.Values)
+            {
+                for (var i = context.Items.Count - 1; i >= 0; i--)
+                {
+                    if (context.Items[i].IsDataDriven)
+                    {
+                        context.Items.RemoveAt(i);
+                    }
+                }
+
+                context.LastGroupIndex = -1;
+            }
         }
 
         public int MinCraftEffect { get; }
@@ -98,6 +291,23 @@ namespace Server.Engines.Craft
 
         public void CreateItem(Mobile from, Type type, Type typeRes, BaseTool tool, CraftItem realCraftItem)
         {
+            if (realCraftItem == null)
+            {
+                return;
+            }
+
+            if (realCraftItem.IsDataDriven)
+            {
+                if (realCraftItem.IsStaleDataDriven() || !CraftItems.Contains(realCraftItem))
+                {
+                    from.SendMessage("Crafting recipes were updated. Please reopen the crafting menu.");
+                    return;
+                }
+
+                realCraftItem.Craft(from, this, typeRes, tool);
+                return;
+            }
+
             // Verify if the type is in the list of the craftable item
             if (CraftItems.SearchFor(type) != null)
             {
@@ -109,6 +319,23 @@ namespace Server.Engines.Craft
             Mobile from, Type type, Type typeRes, BaseTool tool, CraftItem realCraftItem, int hue
         )
         {
+            if (realCraftItem == null)
+            {
+                return;
+            }
+
+            if (realCraftItem.IsDataDriven)
+            {
+                if (realCraftItem.IsStaleDataDriven() || !CraftItems.Contains(realCraftItem))
+                {
+                    from.SendMessage("Crafting recipes were updated. Please reopen the crafting menu.");
+                    return;
+                }
+
+                realCraftItem.Craft(from, this, typeRes, tool, hue);
+                return;
+            }
+
             // Verify if the type is in the list of the craftable item
             if (CraftItems.SearchFor(type) != null)
             {
@@ -194,7 +421,7 @@ namespace Server.Engines.Craft
             return CraftItems.Count - 1;
         }
 
-        private void DoGroup(TextDefinition groupName, CraftItem craftItem)
+        private void DoGroup(TextDefinition groupName, CraftItem craftItem, bool trackAsDataDriven = false)
         {
             var index = CraftGroups.SearchFor(groupName);
 
@@ -203,6 +430,11 @@ namespace Server.Engines.Craft
                 var craftGroup = new CraftGroup(groupName);
                 craftGroup.AddCraftItem(craftItem);
                 CraftGroups.Add(craftGroup);
+
+                if (trackAsDataDriven)
+                {
+                    _dataDrivenGroups.Add(craftGroup);
+                }
             }
             else
             {

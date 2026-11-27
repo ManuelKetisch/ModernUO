@@ -11,3 +11,6 @@
 | [The FPS counter is part of the character desktop](fps-counter-position-is-saved-with-the-character-desktop.md) | Moving and restoring the FPS overlay |
 | [Mouse actions use window-relative event coordinates](mouse-actions-use-window-relative-event-coordinates.md) | Pointer motion, captured dragging, and release alignment |
 | [World off-hand weapons follow the left grip](world-off-hand-weapons-follow-the-left-grip.md) | World weapon placement by stance and facing |
+| [Modern HUD splits ImGui lifecycle from Assistant enablement](modern-hud-imgui-lifecycle-splits-assistant.md) | ImGui/Assistant decoupling, pure-stdlib ModernConfig, and hued thumbnails |
+| [Phase 1 HD-2D Retina 1440p and 4K GL4.1 telemetry stays near 1 ms](hd2d-phase1-retina-telemetry-milestone.md) | Verified Phase 1 Retina GPU timings informing the post-Phase-1 ADR-001b gate |
+| [Native SDL_GPU Metal and Tier B 3D PBR Diorama run zero-patch with 0 validation errors](sdlgpu-metal-tierb-diorama-milestone.md) | Verified Phase 4/6 Metal backend, 3-array HD art, and Tier B Diorama budgets |

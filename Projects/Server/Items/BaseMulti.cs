@@ -112,6 +112,11 @@ public abstract partial class BaseMulti : Item
 
     public override int GetUpdateRange(Mobile m) => 22;
 
+    public override int GetMaxViewRange() => Math.Max(GetMaxUpdateRange(), Core.GlobalMaxViewRange);
+
+    public override int GetViewRange(Mobile m, int viewRange) =>
+        Math.Max(GetUpdateRange(m), viewRange);
+
     public virtual bool Contains(Point2D p) => Contains(p.m_X, p.m_Y);
 
     public virtual bool Contains(Point3D p) => Contains(p.m_X, p.m_Y);

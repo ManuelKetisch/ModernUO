@@ -200,6 +200,11 @@ public abstract partial class BaseAI
                     HandleStayStopFollowCommand(e.Mobile, OrderType.Stay);
                     break;
                 }
+            default:
+                {
+                    TryHandleTacticalDirectiveSpeech(e, isOwner, false);
+                    break;
+                }
         }
     }
 
@@ -291,7 +296,98 @@ public abstract partial class BaseAI
                     HandleStayStopFollowCommand(e.Mobile, OrderType.Stay);
                     break;
                 }
+            default:
+                {
+                    TryHandleTacticalDirectiveSpeech(e, isOwner, true);
+                    break;
+                }
         }
+    }
+
+    private bool TryHandleTacticalDirectiveSpeech(SpeechEventArgs e, bool isOwner, bool isNamed)
+    {
+        if (!isOwner || Mobile.IsDeadPet || string.IsNullOrWhiteSpace(e.Speech))
+        {
+            return false;
+        }
+
+        var span = e.Speech.AsSpan().Trim();
+        ReadOnlySpan<char> suffix;
+
+        if (isNamed)
+        {
+            var name = Mobile.Name;
+            if (string.IsNullOrEmpty(name) || span.Length <= name.Length ||
+                !span.StartsWith(name.AsSpan(), StringComparison.OrdinalIgnoreCase) ||
+                !char.IsWhiteSpace(span[name.Length]))
+            {
+                return false;
+            }
+
+            suffix = span.Slice(name.Length).TrimStart();
+        }
+        else
+        {
+            if (span.Length <= 4 ||
+                !span.StartsWith("all", StringComparison.OrdinalIgnoreCase) ||
+                !char.IsWhiteSpace(span[3]))
+            {
+                return false;
+            }
+
+            suffix = span.Slice(3).TrimStart();
+        }
+
+        if (!TryParseTacticalDirective(suffix, out var directive))
+        {
+            return false;
+        }
+
+        if (Mobile.CheckControlChance(e.Mobile))
+        {
+            Mobile.TrySetTacticalDirective(e.Mobile, directive, notifyOwner: true);
+        }
+
+        e.Handled = true;
+        return true;
+    }
+
+    internal static bool TryParseTacticalDirective(ReadOnlySpan<char> command, out PetTacticalDirective directive)
+    {
+        if (command.Equals("aggressive", StringComparison.OrdinalIgnoreCase))
+        {
+            directive = PetTacticalDirective.Aggressive;
+            return true;
+        }
+
+        if (command.Equals("defensive", StringComparison.OrdinalIgnoreCase))
+        {
+            directive = PetTacticalDirective.Defensive;
+            return true;
+        }
+
+        if (command.Equals("passive", StringComparison.OrdinalIgnoreCase))
+        {
+            directive = PetTacticalDirective.Passive;
+            return true;
+        }
+
+        if (command.Equals("dodge", StringComparison.OrdinalIgnoreCase) ||
+            command.Equals("dodge telegraph", StringComparison.OrdinalIgnoreCase))
+        {
+            directive = PetTacticalDirective.DodgeTelegraph;
+            return true;
+        }
+
+        if (command.Equals("taunt", StringComparison.OrdinalIgnoreCase) ||
+            command.Equals("taunt hold", StringComparison.OrdinalIgnoreCase))
+        {
+            directive = PetTacticalDirective.TauntHold;
+            return true;
+        }
+
+        directive = PetTacticalDirective.Aggressive;
+        return false;
     }
 
     private void HandleTraining(Mobile from)

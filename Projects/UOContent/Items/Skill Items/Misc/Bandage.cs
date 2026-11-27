@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ModernUO.Serialization;
 using Server.Engines.ConPVP;
+using Server.Engines.ModernProtocol;
 using Server.Factions;
 using Server.Gumps;
 using Server.Misc;
@@ -415,7 +416,13 @@ public class BandageContext : Timer
                     healerNumber = 500968; // You apply the bandages, but they barely help.
                 }
 
+                var hitsBefore = Patient.Hits;
                 Patient.Heal((int)toHeal, Healer, false);
+                var healed = Patient.Hits - hitsBefore;
+                if (healed > 0)
+                {
+                    CombatEventEmitter.EmitHeal(Healer, Patient, healed);
+                }
             }
             else
             {
@@ -530,9 +537,16 @@ public class BandageContext : Timer
             context?.StopHeal();
             seconds *= 1000;
 
-            context = new BandageContext(healer, patient, TimeSpan.FromMilliseconds(seconds));
+            var delay = TimeSpan.FromMilliseconds(seconds);
+            context = new BandageContext(healer, patient, delay);
             _table[healer] = context;
             context.Start();
+
+            var durationMs = CastAndCooldownSync.ClampDurationMs(delay);
+            if (durationMs > 0u)
+            {
+                CastAndCooldownSync.SendCooldown(healer, CooldownCategory.Bandage, 0, durationMs, durationMs);
+            }
 
             if (!onSelf)
             {

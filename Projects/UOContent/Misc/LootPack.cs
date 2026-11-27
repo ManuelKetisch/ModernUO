@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using Server.Collections;
+using Server.Engines.DataDriven;
 using Server.Items;
 using Server.Mobiles;
 
@@ -154,6 +157,160 @@ namespace Server
                         cont.DropItem(item);
                     }
                 }
+            }
+        }
+
+        public static int GenerateDataDrivenLoot(
+            Mobile from, Container cont, bool spawning, int scalingTier = 0, string explicitLootTableId = null
+        )
+        {
+            if (spawning || cont == null)
+            {
+                return 0;
+            }
+
+            var dropped = 0;
+            HashSet<string> rolledTables = null;
+
+            if (!string.IsNullOrEmpty(explicitLootTableId) &&
+                BritanniaDataCatalog.TryGetLootTable(explicitLootTableId, out var explicitTable))
+            {
+                rolledTables = new HashSet<string>(StringComparer.Ordinal) { explicitTable.Id };
+                dropped += GenerateDataDrivenTable(explicitTable, from, cont, scalingTier);
+            }
+
+            if (from != null)
+            {
+                var attached = BritanniaDataCatalog.GetAttachedLootTablesForCreature(from.GetType());
+                for (var i = 0; i < attached.Count; i++)
+                {
+                    var table = attached[i];
+                    if (rolledTables != null && !rolledTables.Add(table.Id))
+                    {
+                        continue;
+                    }
+
+                    dropped += GenerateDataDrivenTable(table, from, cont, scalingTier);
+                }
+            }
+
+            return dropped;
+        }
+
+        public static int GenerateDataDrivenTable(
+            LootTableDef table, Mobile from, Container cont, int scalingTier = 0
+        )
+        {
+            if (table == null || cont == null || table.Entries == null || table.Entries.Count == 0 || table.RollsMax <= 0)
+            {
+                return 0;
+            }
+
+            using var eligible = PooledRefList<LootEntryDef>.Create();
+            var totalWeight = 0;
+
+            for (var i = 0; i < table.Entries.Count; i++)
+            {
+                var entry = table.Entries[i];
+                if (entry == null || entry.Weight <= 0 || entry.ScalingTierMin > scalingTier)
+                {
+                    continue;
+                }
+
+                eligible.Add(entry);
+                totalWeight += entry.Weight;
+            }
+
+            if (eligible.Count == 0 || totalWeight <= 0)
+            {
+                return 0;
+            }
+
+            var rolls = Utility.RandomMinMax(Math.Max(0, table.RollsMin), Math.Max(table.RollsMin, table.RollsMax));
+            var dropped = 0;
+
+            for (var r = 0; r < rolls; r++)
+            {
+                var pick = PickWeightedLootEntry(eligible.AsSpan(), totalWeight);
+                if (pick == null)
+                {
+                    continue;
+                }
+
+                if (pick.DropChance < 1.0 && Utility.RandomDouble() >= pick.DropChance)
+                {
+                    continue;
+                }
+
+                var item = ConstructDataDrivenLootItem(pick);
+                if (item == null)
+                {
+                    continue;
+                }
+
+                if (!item.Stackable || !cont.TryDropItem(from, item, false))
+                {
+                    cont.DropItem(item);
+                }
+
+                dropped++;
+            }
+
+            return dropped;
+        }
+
+        private static LootEntryDef PickWeightedLootEntry(ReadOnlySpan<LootEntryDef> eligible, int totalWeight)
+        {
+            var roll = Utility.Random(totalWeight);
+            for (var i = 0; i < eligible.Length; i++)
+            {
+                var entry = eligible[i];
+                if (roll < entry.Weight)
+                {
+                    return entry;
+                }
+
+                roll -= entry.Weight;
+            }
+
+            return null;
+        }
+
+        private static Item ConstructDataDrivenLootItem(LootEntryDef entry)
+        {
+            var amount = Utility.RandomMinMax(Math.Max(1, entry.MinAmount), Math.Max(entry.MinAmount, entry.MaxAmount));
+
+            try
+            {
+                switch (entry.Kind)
+                {
+                    case LootEntryKind.Gold:
+                        return new Gold(amount);
+                    case LootEntryKind.Archetype:
+                        return BritanniaDataCatalog.CreateItemForArchetype(entry.DefinitionId);
+                    case LootEntryKind.ClrType:
+                        {
+                            var type = entry.ResolvedClrType ?? BritanniaDataCatalog.ResolveItemType(entry.TypeName);
+                            if (type == null)
+                            {
+                                return null;
+                            }
+
+                            var item = type.CreateInstance<Item>();
+                            if (item != null && item.Stackable && amount > 1)
+                            {
+                                item.Amount = amount;
+                            }
+
+                            return item;
+                        }
+                    default:
+                        return null;
+                }
+            }
+            catch
+            {
+                return null;
             }
         }
 

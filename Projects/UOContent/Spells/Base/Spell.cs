@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Server.Engines.ConPVP;
+using Server.Engines.ModernProtocol;
 using Server.Items;
 using Server.Misc;
 using Server.Mobiles;
@@ -27,6 +28,8 @@ namespace Server.Spells
 
         private AnimTimer _animTimer;
         private CastTimer _castTimer;
+        private bool _castBarActive;
+        private uint _castBarTotalDurationMs;
 
         public Spell(Mobile caster, Item scroll, SpellInfo info)
         {
@@ -81,6 +84,8 @@ namespace Server.Spells
         public virtual TimeSpan CastDelayMinimum => TimeSpan.FromSeconds(0.25);
 
         public virtual bool IsCasting => State == SpellState.Casting;
+
+        internal void TickCastTimerForTesting() => _castTimer?.Tick();
 
         public virtual void OnCasterHurt()
         {
@@ -140,11 +145,25 @@ namespace Server.Spells
 
         public virtual void FinishSequence()
         {
+            var wasCasting = IsCasting;
             State = SpellState.None;
 
             if (Caster.Spell == this)
             {
                 Caster.Spell = null;
+            }
+
+            if (_castBarActive)
+            {
+                _castBarActive = false;
+                if (wasCasting)
+                {
+                    CastAndCooldownSync.BroadcastSpellCastInterrupt(this, _castBarTotalDurationMs);
+                }
+                else
+                {
+                    CastAndCooldownSync.BroadcastSpellCastFinish(this, _castBarTotalDurationMs);
+                }
             }
 
             Caster.Delta(MobileDelta.Flags); // Remove paralyze
@@ -416,7 +435,19 @@ namespace Server.Spells
             {
                 _castTimer?.Stop();
                 _animTimer?.Stop();
-                Caster.NextSpellTime = Core.TickCount + (int)GetDisturbRecovery().TotalMilliseconds;
+                var disturbRecovery = GetDisturbRecovery();
+                Caster.NextSpellTime = Core.TickCount + (int)disturbRecovery.TotalMilliseconds;
+
+                if (_castBarActive)
+                {
+                    _castBarActive = false;
+                    CastAndCooldownSync.BroadcastSpellCastInterrupt(this, _castBarTotalDurationMs);
+                }
+
+                if (disturbRecovery > TimeSpan.Zero)
+                {
+                    CastAndCooldownSync.SendGlobalSpellRecoveryCooldown(Caster, disturbRecovery);
+                }
             }
             else
             {
@@ -576,6 +607,20 @@ namespace Server.Spells
 
                         if (castDelay > TimeSpan.Zero)
                         {
+                            if (State == SpellState.Casting && Caster.Spell == this)
+                            {
+                                _castBarTotalDurationMs = CastAndCooldownSync.ClampDurationMs(castDelay);
+                                if (_castBarTotalDurationMs > 0u)
+                                {
+                                    _castBarActive = true;
+                                    CastAndCooldownSync.BroadcastSpellCastStart(
+                                        this,
+                                        castDelay,
+                                        out _castBarTotalDurationMs
+                                    );
+                                }
+                            }
+
                             _castTimer.Start();
                         }
                         else
@@ -961,10 +1006,23 @@ namespace Server.Spells
                 {
                     m_Spell.State = SpellState.Sequencing;
                     m_Spell._castTimer = null;
+
+                    if (m_Spell._castBarActive)
+                    {
+                        m_Spell._castBarActive = false;
+                        CastAndCooldownSync.BroadcastSpellCastFinish(m_Spell, m_Spell._castBarTotalDurationMs);
+                    }
+
                     caster.OnSpellCast(m_Spell);
                     caster.Region?.OnSpellCast(caster, m_Spell);
+                    var castRecovery = m_Spell.GetCastRecovery();
                     caster.NextSpellTime =
-                        Core.TickCount + (int)m_Spell.GetCastRecovery().TotalMilliseconds; // Spell.NextSpellDelay;
+                        Core.TickCount + (int)castRecovery.TotalMilliseconds; // Spell.NextSpellDelay;
+
+                    if (castRecovery > TimeSpan.Zero)
+                    {
+                        CastAndCooldownSync.SendGlobalSpellRecoveryCooldown(caster, castRecovery);
+                    }
 
                     caster.Delta(MobileDelta.Flags); // Update paralyze
 

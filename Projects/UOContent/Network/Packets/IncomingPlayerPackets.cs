@@ -383,7 +383,28 @@ public static class IncomingPlayerPackets
 
     public static void SetUpdateRange(NetState state, SpanReader reader)
     {
-        state.SendChangeUpdateRange(18);
+        var requested = reader.ReadByte();
+        var oldRange = state.ViewRange;
+        var ceiling = System.Math.Max(Core.MinClientViewRange, System.Math.Min(state.MaxViewRange, Core.GlobalMaxViewRange));
+        var clamped = System.Math.Clamp((int)requested, Core.MinClientViewRange, ceiling);
+
+        state.ViewRange = clamped;
+        state.SendChangeUpdateRange((byte)clamped);
+
+        var from = state.Mobile;
+        if (from == null || from.Deleted || from.Map == null || clamped == oldRange)
+        {
+            return;
+        }
+
+        if (clamped > oldRange)
+        {
+            from.SendViewRangeExpansion(oldRange, clamped);
+        }
+        else
+        {
+            from.SendViewRangeContraction(oldRange, clamped);
+        }
     }
 
     public static void MobileQuery(NetState state, SpanReader reader)
