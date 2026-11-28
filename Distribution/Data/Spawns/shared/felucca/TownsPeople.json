@@ -180,7 +180,7 @@
     "homeRange": 8,
     "walkingRange": 8,
     "entries": [
-      { "name": "athialon", "maxCount": 1, "probability": 100 }
+      { "name": "Athailon", "maxCount": 1, "probability": 100 }
     ]
   },
   {
@@ -381,7 +381,7 @@
     "homeRange": 6,
     "walkingRange": 6,
     "entries": [
-      { "name": "aneen", "maxCount": 1, "probability": 100 },
+      { "name": "LorekeeperAneen", "maxCount": 1, "probability": 100 },
       { "name": "Bird", "maxCount": 1, "probability": 100 }
     ]
   },
@@ -658,12 +658,12 @@
     "homeRange": 12,
     "walkingRange": 12,
     "entries": [
-      { "name": "abbein", "maxCount": 1, "probability": 100 },
-      { "name": "taellia", "maxCount": 1, "probability": 100 },
-      { "name": "vicaie", "maxCount": 1, "probability": 100 },
-      { "name": "mallew", "maxCount": 1, "probability": 100 },
-      { "name": "jothan", "maxCount": 1, "probability": 100 },
-      { "name": "alethanian", "maxCount": 1, "probability": 100 }
+      { "name": "ElderAbbein", "maxCount": 1, "probability": 100 },
+      { "name": "ElderTaellia", "maxCount": 1, "probability": 100 },
+      { "name": "ElderVicaie", "maxCount": 1, "probability": 100 },
+      { "name": "ElderMallew", "maxCount": 1, "probability": 100 },
+      { "name": "ElderJothan", "maxCount": 1, "probability": 100 },
+      { "name": "ElderAlethanian", "maxCount": 1, "probability": 100 }
     ]
   },
   {

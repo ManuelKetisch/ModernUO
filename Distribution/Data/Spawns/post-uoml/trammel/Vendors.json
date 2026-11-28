@@ -2320,5 +2320,29 @@
         "probability": 100
       }
     ]
+  },
+  {
+    "$type": "Spawner",
+    "guid": "475583fe-7aa2-4d4d-a789-692323e8d93e",
+    "name": "AnimalTrainer (Jhelom)",
+    "location": [
+      1436,
+      3820,
+      0
+    ],
+    "map": "Trammel",
+    "count": 1,
+    "minDelay": "00:05:00",
+    "maxDelay": "00:10:00",
+    "team": 0,
+    "homeRange": 0,
+    "walkingRange": 4,
+    "entries": [
+      {
+        "name": "AnimalTrainer",
+        "maxCount": 1,
+        "probability": 100
+      }
+    ]
   }
 ]
