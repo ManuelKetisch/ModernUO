@@ -19,9 +19,10 @@ public sealed class ModernClientCaps
     public const ulong Cap_InstanceStatus = 1UL << 7;
     public const ulong Cap_DynamicViewRange = 1UL << 8;
     public const ulong Cap_SilentInventorySync = 1UL << 9;
+    public const ulong Cap_Atlas = 1UL << 10;
 
     /// <summary>
-    /// Base UOContent-only capabilities (<c>bits 0..7</c> and <c>bit 9</c>), excluding <see cref="Cap_DynamicViewRange"/> (<c>bit 8</c>).
+    /// Base UOContent-only capabilities (<c>bits 0..7</c> and <c>bits 9..10</c>), excluding <see cref="Cap_DynamicViewRange"/> (<c>bit 8</c>).
     /// Live servers enable <see cref="AllKnownCapMask"/> in <see cref="ModernProtocolRouter.Configure"/> when
     /// <see cref="Core.GlobalMaxViewRange"/> exceeds <see cref="Core.GlobalUpdateRange"/>.
     /// </summary>
@@ -34,10 +35,11 @@ public sealed class ModernClientCaps
         | Cap_CombatEvent
         | Cap_PetDirective
         | Cap_InstanceStatus
-        | Cap_SilentInventorySync;
+        | Cap_SilentInventorySync
+        | Cap_Atlas;
 
     /// <summary>
-    /// Mask of all defined capability bits (<c>bits 0..9</c>); reserved bits <c>10..63</c> are always masked off.
+    /// Mask of all defined capability bits (<c>bits 0..10</c>); reserved bits <c>11..63</c> are always masked off.
     /// </summary>
     public const ulong AllKnownCapMask = DefaultServerCapMask | Cap_DynamicViewRange;
 

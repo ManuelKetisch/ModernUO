@@ -1,0 +1,154 @@
+using System;
+using System.Buffers;
+using System.Linq;
+using Server;
+using Server.Engines.Atlas;
+using Server.Engines.Harvest;
+using Server.Items;
+using Server.Mobiles;
+using Server.Targeting;
+using Server.Tests;
+using Xunit;
+
+namespace UOContent.Tests;
+
+[Collection("Sequential UOContent Tests")]
+public sealed class AtlasDiscoveryTests : IDisposable
+{
+    private readonly MobileTestHarness _world = new();
+
+    public void Dispose() => _world.Dispose();
+
+    [Fact]
+    public void AtlasRecordsConfirmedOreAndWoodPerCharacterAndFacet()
+    {
+        var player = _world.NewPlayer();
+        var other = _world.NewPlayer();
+        var ore = Mining.System.OreAndStone;
+        var lumber = Lumberjacking.System.GetDefinition();
+        var target = new Point3D(800, 900, 0);
+
+        AtlasDiscoveries.Record(player, ore, Map.Trammel, target, typeof(GoldOre));
+        AtlasDiscoveries.Record(player, ore, Map.Trammel, new Point3D(801, 901, 0), typeof(GoldOre));
+        AtlasDiscoveries.Record(player, ore, Map.Felucca, target, typeof(CopperOre));
+        AtlasDiscoveries.Record(player, lumber, Map.Trammel, target, typeof(OakLog));
+        AtlasDiscoveries.Record(player, ore, Map.Internal, target, typeof(IronOre));
+        AtlasDiscoveries.Record(player, Mining.System.Sand, Map.Trammel, target, typeof(Sand));
+
+        var markers = AtlasDiscoveries.GetMarkers(player);
+        Assert.Collection(
+            markers,
+            marker => Assert.Equal(new AtlasMarker(new AtlasPoint(AtlasLayer.Ore, 1, 800, 900), "Gold ore"), marker),
+            marker => Assert.Equal(new AtlasMarker(new AtlasPoint(AtlasLayer.Ore, 0, 800, 900), "Copper ore"), marker),
+            marker => Assert.Equal(new AtlasMarker(new AtlasPoint(AtlasLayer.Wood, 1, 800, 900), "Oak logs"), marker)
+        );
+        Assert.Empty(AtlasDiscoveries.GetMarkers(other));
+
+        var persistence = new AtlasDiscoveries();
+        try
+        {
+            var writer = new BufferWriter(true);
+            persistence.Serialize(writer);
+            AtlasDiscoveries.OnPlayerDeleted(player);
+            Assert.Empty(AtlasDiscoveries.GetMarkers(player));
+
+            var reader = new BufferReader(writer.Buffer.AsSpan(0, (int)writer.Position).ToArray());
+            persistence.Deserialize(reader);
+            Assert.Equal(writer.Position, reader.Position);
+            Assert.Equal(3, AtlasDiscoveries.GetMarkers(player).Count());
+            Assert.Empty(AtlasDiscoveries.GetMarkers(other));
+        }
+        finally
+        {
+            persistence.Unregister();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResourceBankKeepsItsBaseVeinAfterRespawnAndRecreation(bool wood)
+    {
+        using var clock = new TimerWheelScope();
+        var definition = wood ? Lumberjacking.System.GetDefinition() : Mining.System.OreAndStone;
+        var map = Map.Ilshenar;
+        var expected = definition.GetVeinAt(map, 20, 22);
+        var player = _world.NewPlayer();
+        var bank = new HarvestBank(definition, expected, map);
+
+        Assert.False(definition.RandomizeVeins);
+        // Prospecting may replace the current vein until the depleted bank respawns.
+        bank.Vein = definition.GetVeins(map)[^1];
+        bank.Consume(bank.Current, player);
+        TimerWheelScope.Advance(definition.MaxRespawn + TimeSpan.FromSeconds(1));
+        Assert.Same(expected, bank.Vein);
+        Assert.Same(expected, definition.GetVeinAt(map, 20, 22));
+    }
+
+    [Fact]
+    public void SuccessfulBaseVeinHarvestCreatesMarkerButFallbackDoesNot()
+    {
+        var player = _world.NewPlayer();
+        player.Skills.Mining.Base = 60;
+        player.MoveToWorld(new Point3D(800, 900, 0), Map.Trammel);
+        player.AddItem(_world.TrackItem(new Backpack()));
+        var tool = _world.TrackItem(new Pickaxe());
+        player.Backpack.DropItem(tool);
+
+        const int tile = 1214;
+        var definition = new HarvestDefinition
+        {
+            Skill = SkillName.Mining,
+            StaticTiles = [tile],
+            BankWidth = 8,
+            BankHeight = 8,
+            MinTotal = 10,
+            MaxTotal = 10,
+            MaxRange = 2,
+            MinRespawn = TimeSpan.FromMinutes(1),
+            MaxRespawn = TimeSpan.FromMinutes(1),
+            ConsumedPerHarvest = 1,
+            ConsumedPerFeluccaHarvest = 1
+        };
+        var primary = new HarvestResource(70, 70, 100, 0, typeof(GoldOre));
+        var fallback = new HarvestResource(0, 0, 50, 0, typeof(IronOre));
+        var target = new StaticTarget(player.Location, tile);
+        var ore = new HarvestSystemForTest();
+
+        definition.Veins = [new HarvestVein(1000, 0, primary, fallback)];
+        var originalCheck = Mobile.SkillCheckLocationHandler;
+        try
+        {
+            Mobile.SkillCheckLocationHandler = (_, _, _, _) => true;
+            ore.FinishHarvesting(player, tool, definition, target, tool);
+            Assert.NotNull(player.Backpack.FindItemByType<IronOre>());
+            Assert.Empty(AtlasDiscoveries.GetMarkers(player));
+
+            player.Skills.Mining.Base = 100;
+            ore.FinishHarvesting(player, tool, definition, target, tool);
+            Assert.NotNull(player.Backpack.FindItemByType<GoldOre>());
+            Assert.Equal("Gold ore", Assert.Single(AtlasDiscoveries.GetMarkers(player)).Label);
+
+            player.Skills.Mining.Base = 60;
+            ore.FinishHarvesting(player, tool, definition, target, tool);
+            Assert.Equal("Gold ore", Assert.Single(AtlasDiscoveries.GetMarkers(player)).Label);
+        }
+        finally
+        {
+            Mobile.SkillCheckLocationHandler = originalCheck;
+        }
+    }
+
+    [Fact]
+    public void MarkerWireRecordHasFacetCoordinatesAndLabel()
+    {
+        var writer = new SpanWriter(stackalloc byte[30]);
+        AtlasMarkers.WriteMarker(ref writer, new AtlasMarker(new AtlasPoint(AtlasLayer.Ore, 1, 0x0501, 0x0602), "Gold ore"));
+        Assert.Equal(
+            new byte[] { 7, 1, 5, 1, 6, 2, 8, 71, 111, 108, 100, 32, 111, 114, 101 },
+            writer.Span.ToArray()
+        );
+    }
+
+    private sealed class HarvestSystemForTest : HarvestSystem;
+}

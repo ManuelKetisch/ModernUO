@@ -119,7 +119,8 @@ namespace Server.Engines.Harvest
             lumber.Veins = veins;
 
             lumber.RaceBonus = Core.ML;
-            lumber.RandomizeVeins = Core.ML;
+            // Recall routes and atlas discoveries depend on a fixed base resource per bank.
+            lumber.RandomizeVeins = false;
 
             Definitions = new[] { lumber };
         }

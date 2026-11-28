@@ -256,7 +256,8 @@ namespace Server.Engines.Harvest
             }
 
             OreAndStone.RaceBonus = Core.ML;
-            OreAndStone.RandomizeVeins = Core.ML;
+            // Recall routes and atlas discoveries depend on a fixed base resource per bank.
+            OreAndStone.RandomizeVeins = false;
 
             Sand = new HarvestDefinition
             {

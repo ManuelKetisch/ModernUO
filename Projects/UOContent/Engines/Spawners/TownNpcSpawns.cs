@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using Server.Engines.Atlas;
 using Server.Json;
 using Server.Logging;
 using Server.Maps;
@@ -139,6 +140,7 @@ public static class TownNpcSpawns
             }
 
             ReconcileDefinition(definition, ref added, ref updated);
+            AtlasMarkers.RegisterTownServices(definition);
         }
     }
 

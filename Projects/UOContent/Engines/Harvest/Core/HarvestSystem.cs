@@ -1,5 +1,7 @@
 using System;
+using Server.Engines.Atlas;
 using Server.Items;
+using Server.Mobiles;
 using Server.Targeting;
 
 namespace Server.Engines.Harvest
@@ -201,6 +203,14 @@ namespace Server.Engines.Harvest
                         {
                             delivered = true;
                             SendSuccessTo(from, item, resource);
+
+                            // Fallbacks and tools that upgrade the yield do not identify the vein itself.
+                            if (def.Skill is SkillName.Mining or SkillName.Lumberjacking &&
+                                from is PlayerMobile player && vein == bank.DefaultVein &&
+                                resource == vein.PrimaryResource && type == resource.Types[0])
+                            {
+                                AtlasDiscoveries.Record(player, def, map, loc, type);
+                            }
                         }
                         else
                         {
