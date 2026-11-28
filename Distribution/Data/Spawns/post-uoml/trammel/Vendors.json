@@ -2127,7 +2127,7 @@
     "walkingRange": -1,
     "entries": [
       {
-        "name": "treasurelevel1h",
+        "name": "TreasureChestLevel1",
         "maxCount": 1,
         "probability": 100
       }
@@ -2151,7 +2151,7 @@
     "walkingRange": -1,
     "entries": [
       {
-        "name": "treasurelevel1h",
+        "name": "TreasureChestLevel1",
         "maxCount": 1,
         "probability": 100
       }
