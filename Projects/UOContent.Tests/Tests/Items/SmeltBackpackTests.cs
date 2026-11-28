@@ -66,6 +66,44 @@ public class SmeltBackpackTests
         }
     }
 
+    [Fact]
+    public void SelectingABackpackOrePileFirstOpensTheForgeCursor()
+    {
+        using var clock = new TimerWheelScope();
+        using var world = new MobileTestHarness();
+        var player = CreatePlayer(world);
+        var ore = world.TrackItem(new IronOre(2) { ItemID = 0x19B9 });
+        var forge = CreateForge(world, player);
+        player.Backpack.DropItem(ore);
+
+        var originalSkillCheck = Mobile.SkillCheckTargetHandler;
+        Mobile.SkillCheckTargetHandler = (_, _, _, _, _) => true;
+        try
+        {
+            BaseOre.Configure();
+            Assert.True(CommandSystem.Handle(player, "[SmeltBackpack"));
+            Assert.NotNull(player.Target);
+
+            player.Target.Invoke(player, ore);
+            Assert.NotNull(player.Target);
+            Assert.Equal(2, ore.Amount);
+
+            player.Target.Invoke(player, forge);
+            Assert.Null(player.Target);
+            AdvanceBatch();
+            Assert.Equal(1, ore.Amount);
+            AdvanceBatch();
+            AdvanceBatch();
+            Assert.True(ore.Deleted);
+            Assert.Equal(4, player.Backpack.GetAmount(typeof(IronIngot)));
+        }
+        finally
+        {
+            CommandSystem.Handle(player, "[StopSmelting");
+            Mobile.SkillCheckTargetHandler = originalSkillCheck;
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

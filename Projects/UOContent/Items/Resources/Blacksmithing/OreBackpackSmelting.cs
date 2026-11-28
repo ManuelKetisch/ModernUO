@@ -27,7 +27,7 @@ public abstract partial class BaseOre
 
         var smelt = new BackpackSmelting(from);
         _backpackSmelts.Add(from, smelt);
-        from.SendMessage("Select a forge to smelt your backpack ore.");
+        from.SendMessage("Select a forge to smelt your backpack ore. You can also select an ore pile in your backpack first.");
         from.Target = smelt;
         smelt.BeginTimeout(from, 30000);
     }
@@ -66,7 +66,17 @@ public abstract partial class BaseOre
             {
                 if (!IsForge(targeted))
                 {
-                    Finish("Smelting stopped. Select a forge.");
+                    if (targeted is BaseOre ore && TradeToolAccess.InBackpack(from, ore))
+                    {
+                        from.SendMessage("Now select a forge to smelt your backpack ore.");
+                    }
+                    else
+                    {
+                        from.SendMessage("Select a forge or an ore pile in your backpack.");
+                    }
+
+                    from.Target = this;
+                    BeginTimeout(from, 30000);
                     return;
                 }
 
@@ -82,7 +92,7 @@ public abstract partial class BaseOre
 
         protected override void OnTargetFinish(Mobile from)
         {
-            if (!_continue)
+            if (!_continue && from.Target != this)
             {
                 Finish("Smelting stopped.");
             }
