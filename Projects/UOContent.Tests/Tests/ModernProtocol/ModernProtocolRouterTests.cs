@@ -76,9 +76,15 @@ public sealed class ModernProtocolRouterTests : IDisposable
         ModernProtocolTestHelpers.DispatchWireFrame(_session.NetState, hello);
 
         var sent = _session.DrainSentBytes();
-        Assert.Equal(GoldenWelcomeBytes, sent);
+        var expectedWelcome = ModernProtocolTestHelpers.BuildWelcomeFrame(
+            negotiatedProtoVer: 1,
+            enabledCapFlags: ModernClientCaps.DefaultServerCapMask,
+            maxViewRange: 18
+        );
+        Assert.Equal(expectedWelcome, sent);
         Assert.True(ModernProtocolRouter.TryGetCaps(_session.NetState, out var caps));
         Assert.Equal(ModernClientCaps.DefaultServerCapMask, caps.EnabledCaps);
+        Assert.True(caps.HasCap(ModernClientCaps.Cap_SilentInventorySync));
         Assert.False(caps.HasCap(ModernClientCaps.Cap_DynamicViewRange));
         Assert.Equal((byte)18, caps.MaxViewRange);
     }

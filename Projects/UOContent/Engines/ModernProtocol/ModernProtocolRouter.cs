@@ -29,6 +29,9 @@ public static class ModernProtocolRouter
     public const int PetDirectiveRatePerSecond = 6;
     public const int PetDirectiveBurst = 6;
 
+    public const int InventorySyncRatePerSecond = 2;
+    public const int InventorySyncBurst = 4;
+
     public const int MaxMalformedViolationsBeforeDisconnect = 16;
 
     private const long LogThrottleIntervalMs = 5000;
@@ -65,7 +68,7 @@ public static class ModernProtocolRouter
     }
 
     /// <summary>
-    /// Returns the canonical capability bit required for opcodes <c>0x03..0x0A</c>, or <c>0</c> for non-canonical opcodes.
+    /// Returns the canonical capability bit required for opcodes <c>0x03..0x0B</c>, or <c>0</c> for non-canonical opcodes.
     /// </summary>
     public static ulong GetRequiredCapBit(byte op) =>
         op switch
@@ -78,6 +81,7 @@ public static class ModernProtocolRouter
             ModernProtocolPackets.OpCombatEvent => ModernClientCaps.Cap_CombatEvent,
             ModernProtocolPackets.OpPetDirective => ModernClientCaps.Cap_PetDirective,
             ModernProtocolPackets.OpInstanceStatus => ModernClientCaps.Cap_InstanceStatus,
+            ModernProtocolPackets.OpInventorySync => ModernClientCaps.Cap_SilentInventorySync,
             _ => 0UL
         };
 
@@ -455,6 +459,11 @@ public static class ModernProtocolRouter
                 nowTick,
                 PetDirectiveRatePerSecond,
                 PetDirectiveBurst
+            ),
+            ModernProtocolPackets.OpInventorySync => entry.InventorySyncBucket.TryConsume(
+                nowTick,
+                InventorySyncRatePerSecond,
+                InventorySyncBurst
             ),
             _ => true
         };

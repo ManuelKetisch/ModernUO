@@ -37,6 +37,7 @@ public static class ModernProtocolPackets
     public const byte OpCombatEvent = 0x08;
     public const byte OpPetDirective = 0x09;
     public const byte OpInstanceStatus = 0x0A;
+    public const byte OpInventorySync = 0x0B;
 
     private const int StackAllocPayloadThreshold = 512;
 

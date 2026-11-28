@@ -30,6 +30,8 @@ public delegate int CheckItemGroup(Item a, Item b);
 
 public delegate void ContainerSnoopHandler(Container cont, Mobile from);
 
+public delegate void ContainerSubContainerAddedHandler(Container parent, Container added);
+
 [SerializationGenerator(0, false)]
 public partial class Container : Item
 {
@@ -58,6 +60,8 @@ public partial class Container : Item
     }
 
     public static ContainerSnoopHandler SnoopHandler { get; set; }
+
+    public static ContainerSubContainerAddedHandler SubContainerAddedHandler { get; set; }
 
     public ContainerData ContainerData
     {
@@ -410,6 +414,11 @@ public partial class Container : Item
     {
         base.OnItemAdded(item);
         _version++;
+
+        if (item is Container addedContainer)
+        {
+            SubContainerAddedHandler?.Invoke(this, addedContainer);
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
