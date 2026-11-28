@@ -1,10 +1,12 @@
 ﻿using System;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using Server.Items;
 using Server.Misc;
 using Server.Movement;
 using Server.PathAlgorithms;
+using Server.Regions;
 using Server.Tests.Maps;
 using Server.Tests.Terrain;
 
@@ -51,7 +53,25 @@ internal static class TestServerInitializer
 
             // TileData's static cctor short-circuits under xUnit, so the generated tiledata.mul must load
             // before anything reads LandTable/ItemTable (the multi footprints, MovementImpl, CheckMovement).
-            SyntheticWorld.LoadData();
+            var assetPaths = Environment.GetEnvironmentVariable("MODERNUO_NPC_AUDIT_ASSETS");
+            if (assetPaths == null)
+            {
+                SyntheticWorld.LoadData();
+            }
+            else
+            {
+                foreach (var path in assetPaths.Split(Path.PathSeparator))
+                {
+                    if (!Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+                    {
+                        throw new DirectoryNotFoundException("NPC audit asset paths must be existing absolute directories.");
+                    }
+
+                    ServerConfiguration.DataDirectories.Add(path);
+                }
+
+                TileData.Load();
+            }
 
             AssemblyHandler.LoadAssemblies(["Server.dll", "UOContent.dll"]);
 
@@ -67,7 +87,15 @@ internal static class TestServerInitializer
             Timer.Init(0);
             Server.Network.NetState.Configure();
             TestMapDefinitions.ConfigureTestMapDefinitions();
-            SyntheticWorld.StampTerrain();
+            if (assetPaths == null)
+            {
+                SyntheticWorld.StampTerrain();
+            }
+            else
+            {
+                RegionJsonRegistration.Configure();
+                RegionJsonSerializer.LoadRegions();
+            }
 
             // Production runs every static Configure() via AssemblyHandler.Invoke("Configure");
             // the fixture calls a curated subset, so configure the pathfinding singleton here so
