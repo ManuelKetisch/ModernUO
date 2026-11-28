@@ -22,24 +22,22 @@ public class BrokenRefScannerTests
         Assert.True(entriesScanned > 0, "No entries scanned.");
         Assert.All(issues, i => Assert.Equal(BrokenRefScanner.BrokenRefBucket, i.Bucket));
 
-        // Known broken references in a clean tree must be detected (and NOT auto-applied).
-        var entries = issues.Select(i => i.Entry).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        using var packs = new LegacySpawnPacks();
+        var legacyIssues = BrokenRefScanner.Scan(packs.Source, out _, out _);
+        var entries = legacyIssues.Select(i => i.Entry).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Assert.Contains("athialon", entries);      // -> Athailon (LaneA suggestion)
         Assert.Contains("genericguard", entries);   // no class (LaneB)
         Assert.Contains("Garamon", entries);        // no class (LaneB)
 
         // Lane A only when a Levenshtein<=2 verified-[Constructible] match exists.
-        var athialon = issues.First(i => i.Entry.Equals("athialon", StringComparison.OrdinalIgnoreCase));
+        var athialon = legacyIssues.First(i => i.Entry.Equals("athialon", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("LaneA", athialon.Lane);
         Assert.Contains("Athailon", athialon.SuggestedMatches);
 
-        // Emit artifact.
-        var outPath = Path.Combine(Path.GetTempPath(), "audit-report.json");
+        var outPath = Path.Combine(packs.Root, "audit-report.json");
         BrokenRefScanner.WriteReport(issues, outPath);
         Assert.True(File.Exists(outPath));
 
-        // Surface counts for evidence (xUnit output).
-        Assert.True(issues.Count >= 0);
     }
 
     [Fact]

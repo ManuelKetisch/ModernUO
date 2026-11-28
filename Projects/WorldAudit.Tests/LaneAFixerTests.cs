@@ -14,10 +14,9 @@ public class LaneAFixerTests
     [Trait("Category", "LaneA")]
     public void TypeMigrations_AppliedToCopy_OnlyVerifiedConstructible_NoSourceMutation()
     {
-        var spawnsRoot = Path.Combine(Core.BaseDirectory, "Data", "Spawns");
-        var output = Path.Combine(Path.GetTempPath(), "worldaudit-lanea-" + Guid.NewGuid().ToString("N"));
+        using var packs = new LegacySpawnPacks();
 
-        var src = Path.Combine(spawnsRoot, "shared", "trammel", "TownsPeople.json");
+        var src = packs.SourceTowns;
         var beforeSrc = File.ReadAllText(src);
 
         // Authoritative explicit map (this is why `typeMigrations` exists; these are NOT Levenshtein<=2).
@@ -32,7 +31,7 @@ public class LaneAFixerTests
             ["thisDoesNotExist"] = "Athailon"
         };
 
-        var result = LaneAFixer.ApplyTypeMigrationsToCopy(spawnsRoot, output, migrations);
+        var result = LaneAFixer.ApplyTypeMigrationsToCopy(packs.Source, packs.Output, migrations);
 
         // Source untouched.
         Assert.Equal(beforeSrc, File.ReadAllText(src));
@@ -43,8 +42,7 @@ public class LaneAFixerTests
         Assert.Contains(result.Applied, a => a.Entry.Equals("aneen", StringComparison.OrdinalIgnoreCase) && a.NewName == "LorekeeperAneen");
         Assert.Contains(result.Applied, a => a.Entry.Equals("mallew", StringComparison.OrdinalIgnoreCase) && a.NewName == "ElderMallew");
 
-        var copyTowns = Path.Combine(output, "shared", "trammel", "TownsPeople.json");
-        var text = File.ReadAllText(copyTowns);
+        var text = File.ReadAllText(packs.OutputTowns);
         Assert.Contains("Athailon", text);
         Assert.DoesNotContain("athialon", text);
         Assert.Contains("ElderAbbein", text);
@@ -60,15 +58,14 @@ public class LaneAFixerTests
     [Trait("Category", "LaneA")]
     public void InvalidTarget_IsSkippedAndReported_NotApplied()
     {
-        var spawnsRoot = Path.Combine(Core.BaseDirectory, "Data", "Spawns");
-        var output = Path.Combine(Path.GetTempPath(), "worldaudit-lanea-" + Guid.NewGuid().ToString("N"));
+        using var packs = new LegacySpawnPacks();
 
         var migrations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["abbein"] = "NoSuchMobileXyz" // constructible target required
         };
 
-        var result = LaneAFixer.ApplyTypeMigrationsToCopy(spawnsRoot, output, migrations);
+        var result = LaneAFixer.ApplyTypeMigrationsToCopy(packs.Source, packs.Output, migrations);
 
         Assert.Contains(result.Skipped, s => s.Entry.Equals("abbein", StringComparison.OrdinalIgnoreCase) && s.NewName == "NoSuchMobileXyz");
         Assert.DoesNotContain(result.Applied, a => a.Entry.Equals("abbein", StringComparison.OrdinalIgnoreCase));
@@ -81,8 +78,8 @@ public class LaneAFixerTests
         // Scanner SUGGESTS constructible Lev<=2 matches; it does NOT auto-apply, and not every
         // suggestion is semantically correct. `aneen`(LorekeeperAneen) -> 'Aniel' is constructible
         // but wrong; `mallew`(ElderMallew) -> 'Miller' is constructible but wrong.
-        var spawnsRoot = Path.Combine(Core.BaseDirectory, "Data", "Spawns");
-        var issues = BrokenRefScanner.Scan(spawnsRoot, out _, out _);
+        using var packs = new LegacySpawnPacks();
+        var issues = BrokenRefScanner.Scan(packs.Source, out _, out _);
         var aneen = issues.FirstOrDefault(i => i.Entry.Equals("aneen", StringComparison.OrdinalIgnoreCase));
         Assert.NotNull(aneen);
         Assert.Contains("Aniel", aneen.SuggestedMatches);
