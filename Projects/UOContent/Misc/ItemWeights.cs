@@ -42,10 +42,10 @@ public static class ItemWeights
     public const double DefaultPotion = 0.2;
     public const double DefaultRefinedMaterial = 0.05;
     public const double DefaultProcessedMaterial = 0.2;
-    public const double DefaultRawWood = 0.5;
+    public const double DefaultRawWood = 0.125;
     public const double DefaultRawFiber = 0.5;
     public const double DefaultRawHide = 1.0;
-    public const double DefaultRawSpecialOre = 0.1;
+    public const double DefaultRawSpecialOre = 0.025;
 
     // Empty keg plus per-charge fill keeps a full 100-charge keg lighter than 100 loose potions.
     public const double DefaultPotionKegEmpty = 4.0;
