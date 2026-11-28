@@ -68,6 +68,8 @@ public static class TownNpcSpawns
             ReconcileRelativeFile($"Data/Spawns/{eraFolder}/trammel/Vendors.json", ref added, ref updated);
             ReconcileRelativeFile("Data/Spawns/shared/trammel/Vendors.json", ref added, ref updated);
             ReconcileRelativeFile("Data/Spawns/shared/trammel/TownsPeople.json", ref added, ref updated);
+            ReconcileRelativeFile("Data/Spawns/shared/trammel/TownsLife.json", ref added, ref updated);
+            ReconcileRelativeFile($"Data/Spawns/{eraFolder}/trammel/TownsLife.json", ref added, ref updated);
         }
 
         if (availableMaps.Includes(MapSelectionFlags.Felucca))
@@ -79,6 +81,9 @@ public static class TownNpcSpawns
 
             ReconcileRelativeFile("Data/Spawns/shared/felucca/Vendors.json", ref added, ref updated);
             ReconcileRelativeFile("Data/Spawns/shared/felucca/TownsPeople.json", ref added, ref updated);
+            ReconcileRelativeFile("Data/Spawns/shared/felucca/TownsLife.json", ref added, ref updated);
+            ReconcileRelativeFile($"Data/Spawns/{eraFolder}/felucca/TownsLife.json", ref added, ref updated);
+            ReconcileRelativeFile("Data/Spawns/shared/felucca/Khaldun.json", ref added, ref updated);
         }
 
         if (added > 0 || updated > 0)
