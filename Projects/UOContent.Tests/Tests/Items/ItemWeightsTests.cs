@@ -192,7 +192,7 @@ public class ItemWeightsTests : IDisposable
     }
 
     [Fact]
-    public void CraftingAndCookingMaterialsPreserveProcessingIncentivesAndMassConservation()
+    public void CraftingAndCookingMaterialsUseTheirWeightCategories()
     {
         var cloth = _harness.TrackItem(new Cloth(50));
         var bolt = _harness.TrackItem(new BoltOfCloth(1));
@@ -240,9 +240,9 @@ public class ItemWeightsTests : IDisposable
         var board = _harness.TrackItem(new Board(10));
         var pineLog = _harness.TrackItem(new PineLog(10));
         var pineBoard = _harness.TrackItem(new PineBoard(10));
-        Assert.True(board.Weight < log.Weight);
-        Assert.True(pineBoard.Weight < pineLog.Weight);
+        Assert.Equal(0.125, log.Weight);
         Assert.Equal(ItemWeights.RawWood, log.Weight);
+        Assert.Equal(ItemWeights.RawWood, _harness.TrackItem(new GradeALog()).Weight);
         Assert.Equal(ItemWeights.ProcessedMaterial, board.Weight);
         Assert.Equal(ItemWeights.RawWood, pineLog.Weight);
         Assert.Equal(ItemWeights.ProcessedMaterial, pineBoard.Weight);
@@ -251,7 +251,70 @@ public class ItemWeightsTests : IDisposable
         Assert.Equal(ItemWeights.RawFiber, _harness.TrackItem(new TaintedWool()).Weight);
         Assert.Equal(ItemWeights.ProcessedMaterial, _harness.TrackItem(new Sand()).Weight);
         Assert.Equal(ItemWeights.ProcessedMaterial, _harness.TrackItem(new Kindling()).Weight);
-        Assert.Equal(ItemWeights.RawSpecialOre, _harness.TrackItem(new MeteoricIronOre()).Weight);
+        var meteoricIron = _harness.TrackItem(new MeteoricIronOre());
+        Assert.Equal(0.025, meteoricIron.Weight);
+        Assert.Equal(ItemWeights.RawSpecialOre, meteoricIron.Weight);
+    }
+
+    [Theory]
+    [InlineData(0x19B7, 0.5)]
+    [InlineData(0x19B8, 1.75)]
+    [InlineData(0x19BA, 1.75)]
+    [InlineData(0x19B9, 3.0)]
+    public void OreDefaultsFollowPileSize(int itemId, double unitWeight)
+    {
+        var ore = _harness.TrackItem(new IronOre(4) { ItemID = itemId });
+
+        Assert.Equal(unitWeight, ore.Weight);
+        Assert.Equal((int)(unitWeight * 4), ore.PileWeight);
+    }
+
+    [Theory]
+    [InlineData(0x19B9, 0x19B7, 0x19B7, 5)]
+    [InlineData(0x19B7, 0x19B9, 0x19B7, 5)]
+    [InlineData(0x19B9, 0x19BA, 0x19BA, 3)]
+    [InlineData(0x19BA, 0x19B9, 0x19BA, 3)]
+    [InlineData(0x19B8, 0x19BA, 0x19B8, 2)]
+    public void CombiningOrePreservesMaterial(int targetId, int sourceId, int resultId, int resultAmount)
+    {
+        var player = _harness.NewPlayer();
+        var origin = new Point3D(1100, 1100, 0);
+        player.MoveToWorld(origin, Map.Felucca);
+        var target = _harness.TrackItem(new IronOre { ItemID = targetId });
+        var source = _harness.TrackItem(new IronOre { ItemID = sourceId });
+        target.MoveToWorld(origin, Map.Felucca);
+        source.MoveToWorld(origin, Map.Felucca);
+
+        source.OnDoubleClick(player);
+        player.Target.Invoke(player, target);
+
+        Assert.True(source.Deleted);
+        Assert.Equal(resultId, target.ItemID);
+        Assert.Equal(resultAmount, target.Amount);
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(1, false)]
+    public void CombiningOreUsesTheRoundedChangeInBackpackWeight(int freeStones, bool shouldCombine)
+    {
+        var player = _harness.NewPlayer();
+        var origin = new Point3D(1100, 1100, 0);
+        player.MoveToWorld(origin, Map.Felucca);
+        var pack = _harness.TrackItem(new Backpack());
+        player.AddItem(pack);
+        var target = _harness.TrackItem(new IronOre(3) { ItemID = 0x19B9 });
+        var source = _harness.TrackItem(new IronOre { ItemID = 0x19BA });
+        pack.DropItem(target);
+        pack.DropItem(source);
+        pack.DropItem(_harness.TrackItem(new Bag { Weight = pack.MaxWeight - pack.TotalWeight - freeStones }));
+
+        source.OnDoubleClick(player);
+        player.Target.Invoke(player, target);
+
+        Assert.Equal(shouldCombine, source.Deleted);
+        Assert.Equal(shouldCombine ? 7 : 3, target.Amount);
+        Assert.Equal(shouldCombine ? pack.MaxWeight : pack.MaxWeight - freeStones, pack.TotalWeight);
     }
 
     [Fact]

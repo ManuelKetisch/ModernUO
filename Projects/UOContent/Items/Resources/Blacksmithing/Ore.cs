@@ -41,6 +41,14 @@ public abstract partial class BaseOre : Item
         }
     }
 
+    public override double DefaultWeight => ItemID switch
+    {
+        0x19B7 => 0.5,
+        0x19B8 or 0x19BA => 1.75,
+        0x19B9 => 3.0,
+        _ => base.DefaultWeight / 4.0
+    };
+
     public abstract BaseIngot GetIngot();
 
     private void Deserialize(IGenericReader reader, int version)
@@ -263,6 +271,13 @@ public abstract partial class BaseOre : Item
             }
         }
 
+        private static int OreUnitsPerPile(int itemId) => itemId switch
+        {
+            0x19B7 => 2,
+            0x19B9 => 8,
+            _ => 4
+        };
+
         private void OnTargetOre(Mobile from, BaseOre ore)
         {
             if (!ore.Movable)
@@ -283,66 +298,42 @@ public abstract partial class BaseOre : Item
                 return;
             }
 
-            var worth = ore.Amount * ore.ItemID switch
-            {
-                0x19B9 => 8,
-                0x19B7 => 2,
-                _      => 4
-            };
-
-            var sourceWorth = m_Ore.Amount * m_Ore.ItemID switch
-            {
-                0x19B9 => 8,
-                0x19B7 => 2,
-                _      => 4
-            };
-
-            worth += sourceWorth;
-
-            var plusWeight = 0;
-            var newID = ore.ItemID;
-
-            if (ore.DefaultWeight != m_Ore.DefaultWeight)
-            {
-                if (ore.ItemID == 0x19B7 || m_Ore.ItemID == 0x19B7)
-                {
-                    newID = 0x19B7;
-                }
-                else if (ore.ItemID == 0x19B9)
-                {
-                    newID = m_Ore.ItemID;
-                    plusWeight = ore.Amount * 2;
-                }
-                else
-                {
-                    plusWeight = m_Ore.Amount * 2;
-                }
-            }
-
-            if (ore.ItemID == 0x19B9 && worth > 120000 ||
-                ore.ItemID is 0x19B8 or 0x19BA && worth > 60000 ||
-                ore.ItemID == 0x19B7 && worth > 30000)
+            var targetUnits = OreUnitsPerPile(ore.ItemID);
+            var sourceUnits = OreUnitsPerPile(m_Ore.ItemID);
+            var worth = ore.Amount * targetUnits + m_Ore.Amount * sourceUnits;
+            if (worth > 15000 * targetUnits)
             {
                 from.SendLocalizedMessage(1062844); // There is too much ore to combine.
                 return;
             }
 
-            if (ore.RootParent is Mobile mobile &&
-                plusWeight + mobile.Backpack.TotalWeight > mobile.Backpack.MaxWeight)
+            var useSourceSize = sourceUnits < targetUnits;
+            var newAmount = worth / Math.Min(targetUnits, sourceUnits);
+
+            if (ore.RootParent is Mobile { Backpack: { MaxWeight: > 0 } backpack } && ore.IsChildOf(backpack))
             {
-                from.SendLocalizedMessage(501978); // The weight is too great to combine in a container.
-                return;
+                var unitWeight = (ore.GetExpandFlags() & ExpandFlag.Weight) != 0
+                    ? ore.Weight
+                    : useSourceSize ? m_Ore.DefaultWeight : ore.DefaultWeight;
+                var addedWeight = (int)Math.Ceiling(unitWeight * newAmount) - ore.PileWeight;
+                if (m_Ore.IsChildOf(backpack))
+                {
+                    addedWeight -= m_Ore.PileWeight;
+                }
+
+                if (addedWeight > 0 && backpack.TotalWeight + addedWeight > backpack.MaxWeight)
+                {
+                    from.SendLocalizedMessage(501978); // The weight is too great to combine in a container.
+                    return;
+                }
             }
 
-            ore.ItemID = newID;
-
-            ore.Amount = ore.ItemID switch
+            if (useSourceSize)
             {
-                0x19B9 => worth / 8,
-                0x19B7 => worth / 2,
-                _      => worth / 4
-            };
+                ore.ItemID = m_Ore.ItemID;
+            }
 
+            ore.Amount = newAmount;
             m_Ore.Delete();
         }
     }
