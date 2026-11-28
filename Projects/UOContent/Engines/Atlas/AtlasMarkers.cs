@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.IO;
 using Server.Engines.ModernProtocol;
 using Server.Engines.Spawners;
+using Server.Items;
 using Server.Mobiles;
 using Server.Network;
+using Server.Regions;
 
 namespace Server.Engines.Atlas;
 
@@ -19,7 +21,10 @@ internal enum AtlasLayer : byte
     Stables,
     Shops,
     Ore,
-    Wood
+    Wood,
+    Towns,
+    Dungeons,
+    Moongates
 }
 
 internal readonly record struct AtlasPoint(AtlasLayer Layer, byte Facet, ushort X, ushort Y)
@@ -58,6 +63,50 @@ internal static class AtlasMarkers
 
     public static void Configure() =>
         ModernProtocolRouter.RegisterNegotiatedHandler(ModernClientCaps.Cap_Atlas, OnNegotiated);
+
+    public static void Initialize()
+    {
+        if (Core.IsRunningFromXUnit)
+        {
+            return;
+        }
+
+        foreach (var region in Region.Regions)
+        {
+            switch (region)
+            {
+                case TownRegion { Registered: true } town:
+                    AddLandmark(AtlasLayer.Towns, town.Map, town.GoLocation, town.Name);
+                    break;
+                case DungeonRegion { Registered: true } dungeon:
+                    var entrance = dungeon.Entrance != Point3D.Zero ? dungeon.Entrance : dungeon.GoLocation;
+                    AddLandmark(AtlasLayer.Dungeons, dungeon.Map, entrance, dungeon.Name);
+                    break;
+            }
+        }
+
+        foreach (var list in PMList.TOLLists)
+        {
+            foreach (var entry in list.Entries)
+            {
+                foreach (var gate in list.Map.GetItemsInRange<PublicMoongate>(entry.Location, 2))
+                {
+                    var destination = Localization.GetText(entry.Number);
+                    AddLandmark(AtlasLayer.Moongates, list.Map, gate.Location,
+                        string.IsNullOrEmpty(destination) ? "Public moongate" : $"{destination} moongate");
+                }
+            }
+        }
+    }
+
+    private static void AddLandmark(AtlasLayer layer, Map map, Point3D location, string label)
+    {
+        if (!string.IsNullOrWhiteSpace(label) && location != Point3D.Zero &&
+            AtlasPoint.TryCreate(layer, map, location, out var point))
+        {
+            _places.TryAdd(point, label);
+        }
+    }
 
     internal static void RegisterTownServices(SpawnerDto definition)
     {
@@ -104,15 +153,18 @@ internal static class AtlasMarkers
     {
         if (state.Mobile is PlayerMobile player)
         {
-            Send(state, EnumerateMarkers(player));
+            Send(state, EnumerateMarkers(player, caps.HasCap(ModernClientCaps.Cap_AtlasFeatures)));
         }
     }
 
-    private static IEnumerable<AtlasMarker> EnumerateMarkers(PlayerMobile player)
+    private static IEnumerable<AtlasMarker> EnumerateMarkers(PlayerMobile player, bool includeLandmarks)
     {
         foreach (var (point, label) in _places)
         {
-            yield return new AtlasMarker(point, label);
+            if (includeLandmarks || point.Layer <= AtlasLayer.Wood)
+            {
+                yield return new AtlasMarker(point, label);
+            }
         }
 
         foreach (var marker in AtlasDiscoveries.GetMarkers(player))
@@ -170,7 +222,10 @@ internal static class AtlasMarkers
         writer.Write(point.X);
         writer.Write(point.Y);
         writer.Write((byte)name.Length);
-        writer.WriteAscii(name);
+        foreach (var character in name)
+        {
+            writer.Write((byte)(character is >= ' ' and <= '~' ? character : '?'));
+        }
     }
 
     private static bool SendFrame(NetState state, ReadOnlySpan<byte> payload) =>

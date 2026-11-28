@@ -39,6 +39,7 @@ public static class ModernProtocolPackets
     public const byte OpInstanceStatus = 0x0A;
     public const byte OpInventorySync = 0x0B;
     public const byte OpAtlas = 0x0C;
+    public const byte OpAtlasParty = 0x0D;
 
     private const int StackAllocPayloadThreshold = 512;
 

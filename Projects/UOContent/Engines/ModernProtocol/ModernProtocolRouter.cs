@@ -82,6 +82,7 @@ public static class ModernProtocolRouter
             ModernProtocolPackets.OpPetDirective => ModernClientCaps.Cap_PetDirective,
             ModernProtocolPackets.OpInstanceStatus => ModernClientCaps.Cap_InstanceStatus,
             ModernProtocolPackets.OpInventorySync => ModernClientCaps.Cap_SilentInventorySync,
+            ModernProtocolPackets.OpAtlasParty => ModernClientCaps.Cap_AtlasFeatures,
             _ => 0UL
         };
 
@@ -460,6 +461,7 @@ public static class ModernProtocolRouter
                 PetDirectiveRatePerSecond,
                 PetDirectiveBurst
             ),
+            ModernProtocolPackets.OpAtlasParty => entry.AtlasPartyBucket.TryConsume(nowTick, 3, 5),
             ModernProtocolPackets.OpInventorySync => entry.InventorySyncBucket.TryConsume(
                 nowTick,
                 InventorySyncRatePerSecond,
