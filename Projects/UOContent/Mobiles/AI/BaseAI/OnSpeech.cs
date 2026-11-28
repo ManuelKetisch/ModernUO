@@ -401,9 +401,9 @@ public abstract partial class BaseAI
                 continue;
             }
 
-            var toTeach = Math.Min(skill.Base / 3.0, 42.0);
+            var toTeach = Mobile.GetTeachCapFixedPoint(skill);
 
-            if (toTeach <= from.Skills[skill.SkillName].Base)
+            if (toTeach <= from.Skills[skill.SkillName].BaseFixedPoint)
             {
                 continue;
             }

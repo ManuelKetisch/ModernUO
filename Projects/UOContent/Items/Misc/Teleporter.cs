@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ModernUO.Serialization;
+using Server.Engines.BritanniaQuests;
 using Server.Mobiles;
 using Server.Network;
 using Server.Spells;
@@ -233,7 +234,10 @@ public partial class Teleporter : Item
             p = m.Location;
         }
 
-        BaseCreature.TeleportPets(m, p, map);
+        using (BritanniaQuestEscortService.EnterDungeonStairScope(this, m, p, map))
+        {
+            BaseCreature.TeleportPets(m, p, map);
+        }
 
         var sendEffect = !m.Hidden || m.AccessLevel == AccessLevel.Player;
 

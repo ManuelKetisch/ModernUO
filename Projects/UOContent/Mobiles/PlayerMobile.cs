@@ -5,6 +5,8 @@ using ModernUO.CodeGeneratedEvents;
 using Server.Accounting;
 using Server.Collections;
 using Server.ContextMenus;
+using Server.Engines.BritanniaEconomy;
+using Server.Engines.BritanniaQuests;
 using Server.Engines.BuffIcons;
 using Server.Engines.BulkOrders;
 using Server.Engines.CannedEvil;
@@ -231,14 +233,15 @@ namespace Server.Mobiles
 
         public BlockMountType MountBlockReason => _mountBlock?.MountBlockReason ?? BlockMountType.None;
 
-        public override int MaxWeight => (Core.ML && Race == Race.Human ? 100 : 40) + (int)(3.5 * Str);
+        public override int MaxWeight =>
+            (Core.ML && Race == Race.Human ? 100 : 40) + (int)(3.5 * Str) + BritanniaEconomyState.GetBonusBackpackWeight(this);
 
         public override double ArmorRating
         {
             get
             {
                 // BaseArmor ar;
-                var rating = 0.0;
+                var rating = 5.0;
 
                 AddArmorRating(ref rating, NeckArmor);
                 AddArmorRating(ref rating, HandArmor);
@@ -554,21 +557,21 @@ namespace Server.Mobiles
 
                     if (Core.ML && strOffs > 25 && AccessLevel <= AccessLevel.Player)
                     {
-                        strOffs = 25;
+                        strOffs = 50;
                     }
 
                     if (AnimalForm.UnderTransformation(this, typeof(BakeKitsune)) ||
                         AnimalForm.UnderTransformation(this, typeof(GreyWolf)))
                     {
-                        strOffs += 20;
+                        strOffs += 25;
                     }
                 }
                 else
                 {
                     strBase = RawStr;
                 }
-
-                return strBase / 2 + 50 + strOffs;
+                // strBase / 2 + 50 + strOffs; <= old formula
+                return strBase + 100 + strOffs;
             }
         }
 
@@ -586,7 +589,7 @@ namespace Server.Mobiles
             {
                 if (Core.ML && AccessLevel == AccessLevel.Player)
                 {
-                    return Math.Min(base.Str, 150);
+                    return Math.Min(base.Str, 175);
                 }
 
                 return base.Str;
@@ -601,7 +604,7 @@ namespace Server.Mobiles
             {
                 if (Core.ML && AccessLevel == AccessLevel.Player)
                 {
-                    return Math.Min(base.Int, 150);
+                    return Math.Min(base.Int, 175);
                 }
 
                 return base.Int;
@@ -616,7 +619,7 @@ namespace Server.Mobiles
             {
                 if (Core.ML && AccessLevel == AccessLevel.Player)
                 {
-                    return Math.Min(base.Dex, 150);
+                    return Math.Min(base.Dex, 175);
                 }
 
                 return base.Dex;
@@ -1933,6 +1936,7 @@ namespace Server.Mobiles
                 }
 
                 Quest?.GetContextMenuEntries(ref list);
+                BritanniaQuestHooks.AddSelfContextMenuEntries(this, from, ref list);
 
                 if (Alive)
                 {
@@ -2326,6 +2330,7 @@ namespace Server.Mobiles
             CheckLightLevels(false);
 
             DuelContext?.OnLocationChanged(this);
+            BritanniaQuestHooks.OnPlayerLocationChanged(this, oldLocation, Map);
 
             var context = DesignContext;
 
@@ -2384,6 +2389,7 @@ namespace Server.Mobiles
             }
 
             DuelContext?.OnMapChanged(this);
+            BritanniaQuestHooks.OnPlayerLocationChanged(this, Location, oldMap);
 
             var context = DesignContext;
 
@@ -3774,6 +3780,11 @@ namespace Server.Mobiles
 
         public bool CanUseStuckMenu()
         {
+            if (!BritanniaQuestEscortService.CanUseStuckMenu(this, out _))
+            {
+                return false;
+            }
+
             if (m_StuckMenuUses == null)
             {
                 return true;

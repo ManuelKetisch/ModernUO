@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Server.Engines.BritanniaQuests;
 using Server.Engines.BuffIcons;
 using Server.Engines.CannedEvil;
 using Server.Engines.ConPVP;
@@ -626,6 +627,11 @@ namespace Server.Spells
                 caster is BaseCreature { Controlled: false, Summoned: false })
             {
                 return true;
+            }
+
+            if (caster != null && BritanniaQuestEscortService.IsFastTravelBlocked(caster, type, out message))
+            {
+                return false;
             }
 
             m_TravelCaster = caster;

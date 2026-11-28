@@ -12,7 +12,7 @@
     "homeRange": 0,
     "walkingRange": -1,
     "entries": [
-      { "name": "genericguard", "maxCount": 1, "probability": 100 }
+      { "name": "WarriorGuard", "maxCount": 1, "probability": 100 }
     ]
   },
   {
@@ -28,7 +28,7 @@
     "homeRange": 0,
     "walkingRange": -1,
     "entries": [
-      { "name": "genericguard", "maxCount": 1, "probability": 100 }
+      { "name": "WarriorGuard", "maxCount": 1, "probability": 100 }
     ]
   },
   {

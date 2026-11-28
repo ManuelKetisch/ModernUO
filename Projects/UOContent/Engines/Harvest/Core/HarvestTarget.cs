@@ -18,6 +18,91 @@ namespace Server.Engines.Harvest
             DisallowMultis = true;
         }
 
+        protected override void OnTargetOutOfLOS(Mobile from, object targeted)
+        {
+            if (m_System is Mining mining && targeted is LandTarget land &&
+                mining.OreAndStone.Validate(land.TileID, true))
+            {
+                if (!from.InRange(land.Location, mining.OreAndStone.MaxRange))
+                {
+                    OnTargetOutOfRange(from, land);
+                    return;
+                }
+
+                if (CanSeeOreSurface(from, land))
+                {
+                    if (from.Region.OnTarget(from, this, land))
+                    {
+                        OnTarget(from, land);
+                    }
+
+                    return;
+                }
+            }
+
+            base.OnTargetOutOfLOS(from, targeted);
+        }
+
+        private static bool CanSeeOreSurface(Mobile from, LandTarget land)
+        {
+            var map = from.Map;
+            var point = land.Location;
+            map.GetAverageZ(point.X, point.Y, out var low, out var center, out var high);
+
+            if (low >= high || HasSightBlockerAt(map, point))
+            {
+                return false;
+            }
+
+            // A rounded world-tile ray can miss the visible part of a slope at either the
+            // summit or the average height. Probe only the selected tile's surface elevations.
+            if (from.InLOS(point))
+            {
+                return true;
+            }
+
+            for (var z = low; z <= high; ++z)
+            {
+                if (z == center)
+                {
+                    continue;
+                }
+
+                point.Z = z;
+                if (from.InLOS(point))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasSightBlockerAt(Map map, Point3D location)
+        {
+            // The ray's endpoint exception can otherwise treat a wall on the ore tile as the target.
+            const TileFlag blockingFlags = TileFlag.Window | TileFlag.NoShoot;
+
+            foreach (var tile in map.Tiles.GetStaticAndMultiTiles(location.X, location.Y))
+            {
+                if (TileData.ItemTable[tile.ID & TileData.MaxItemValue][blockingFlags])
+                {
+                    return true;
+                }
+            }
+
+            foreach (var item in map.GetItemsAt(location))
+            {
+                if (item.Visible && item is not BaseMulti && item.ItemID <= TileData.MaxItemValue &&
+                    item.ItemData[blockingFlags])
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         protected override void OnTarget(Mobile from, object targeted)
         {
             if (m_System is Mining && targeted is StaticTarget target)

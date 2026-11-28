@@ -30,6 +30,11 @@ namespace Server.Mobiles
 
         public override VendorShoeType ShoeType => Female ? VendorShoeType.ThighBoots : VendorShoeType.Boots;
 
+        // Custom Max-Teach-Wert im Fixed-Point-Format (Faktor 10: 500 = 50.0 Skillpunkte)
+        public override int MaxTeachFixedPoint => 666;
+
+        public override int GetTeachCapFixedPoint(Skill ourSkill) => MaxTeachFixedPoint;
+
         public override void InitSBInfo()
         {
             m_SBInfos.Add(new SBAnimalTrainer());

@@ -530,7 +530,7 @@
     "homeRange": 0,
     "walkingRange": -1,
     "entries": [
-      { "name": "treasurelevel1h", "maxCount": 1, "probability": 100 }
+      { "name": "TreasureChestLevel1", "maxCount": 1, "probability": 100 }
     ]
   },
   {
@@ -546,7 +546,23 @@
     "homeRange": 0,
     "walkingRange": -1,
     "entries": [
-      { "name": "treasurelevel1h", "maxCount": 1, "probability": 100 }
+      { "name": "TreasureChestLevel1", "maxCount": 1, "probability": 100 }
+    ]
+  },
+  {
+    "$type": "Spawner",
+    "guid": "ea1f28c4-10bb-429b-bac3-2fb7a5721ddf",
+    "name": "AnimalTrainer (Jhelom)",
+    "location": [1435, 3821, 0],
+    "map": "Felucca",
+    "count": 1,
+    "minDelay": "00:05:00",
+    "maxDelay": "00:10:00",
+    "team": 0,
+    "homeRange": 0,
+    "walkingRange": 4,
+    "entries": [
+      { "name": "AnimalTrainer", "maxCount": 1, "probability": 100 }
     ]
   }
 ]

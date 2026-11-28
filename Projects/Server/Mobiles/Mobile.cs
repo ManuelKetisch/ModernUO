@@ -414,11 +414,11 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
 
     public int[] Resistances { get; private set; }
 
-    public virtual int BasePhysicalResistance => 0;
-    public virtual int BaseFireResistance => 0;
-    public virtual int BaseColdResistance => 0;
-    public virtual int BasePoisonResistance => 0;
-    public virtual int BaseEnergyResistance => 0;
+    public virtual int BasePhysicalResistance => 5;
+    public virtual int BaseFireResistance => 5;
+    public virtual int BaseColdResistance => 5;
+    public virtual int BasePoisonResistance => 5;
+    public virtual int BaseEnergyResistance => 5;
 
     [CommandProperty(AccessLevel.Counselor)]
     public virtual int PhysicalResistance => GetResistance(ResistanceType.Physical);
@@ -435,7 +435,7 @@ public partial class Mobile : IHued, IComparable<Mobile>, ISpawnable, IObjectPro
     [CommandProperty(AccessLevel.Counselor)]
     public virtual int EnergyResistance => GetResistance(ResistanceType.Energy);
 
-    public static int MaxPlayerResistance { get; set; } = 70;
+    public static int MaxPlayerResistance { get; set; } = 85;
 
     public virtual bool NewGuildDisplay => false;
 

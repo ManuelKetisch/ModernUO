@@ -1,5 +1,6 @@
 using System;
 using ModernUO.Serialization;
+using Server.Commands;
 using Server.Engines.Craft;
 using Server.Mobiles;
 using Server.Targeting;
@@ -102,6 +103,65 @@ public abstract partial class BaseOre : Item
         }
     }
 
+    public static void Configure()
+    {
+        CommandSystem.Register("SmeltOne", AccessLevel.Player, SmeltOne_OnCommand);
+        CommandSystem.Register("SmeltBackpack", AccessLevel.Player, SmeltBackpack_OnCommand);
+        CommandSystem.Register("StopSmelting", AccessLevel.Player, StopSmelting_OnCommand);
+    }
+
+    [Usage("SmeltOne")]
+    [Description("Smelt one piece of ore from a pile in your backpack.")]
+    private static void SmeltOne_OnCommand(CommandEventArgs e)
+    {
+        var from = e.Mobile;
+        if (!from.CheckAlive())
+        {
+            return;
+        }
+
+        if (from.Target != null)
+        {
+            from.SendMessage("Finish the current target before smelting.");
+            return;
+        }
+
+        from.SendMessage("Select an ore pile in your backpack.");
+        from.BeginTarget(2, false, TargetFlags.None, SelectOreForSingleSmelt);
+    }
+
+    private static void SelectOreForSingleSmelt(Mobile from, object targeted)
+    {
+        if (targeted is not BaseOre ore)
+        {
+            from.SendMessage("Select an ore pile in your backpack.");
+            return;
+        }
+
+        if (CanSmeltOne(from, ore))
+        {
+            from.SendMessage("Select a forge to smelt one piece of ore.");
+            from.Target = new InternalTarget(ore, singlePiece: true);
+        }
+    }
+
+    private static bool CanSmeltOne(Mobile from, BaseOre ore)
+    {
+        if (!TradeToolAccess.InBackpack(from, ore) || ore.Amount <= 0)
+        {
+            from.SendMessage("Keep the ore in your backpack to smelt one piece.");
+            return false;
+        }
+
+        if (ore.ItemID == 0x19B7)
+        {
+            from.SendMessage("One small ore piece cannot make an ingot. Smelt small ore in pairs.");
+            return false;
+        }
+
+        return true;
+    }
+
     public override void OnDoubleClick(Mobile from)
     {
         if (!Movable)
@@ -125,37 +185,148 @@ public abstract partial class BaseOre : Item
         }
     }
 
+    private static bool IsForge(object obj)
+    {
+        if (Core.ML && obj is Mobile { IsDeadBondedPet: true })
+        {
+            return false;
+        }
+
+        if (obj.GetType().IsDefined(typeof(ForgeAttribute), false))
+        {
+            return true;
+        }
+
+        var itemID = obj switch
+        {
+            Item item           => item.ItemID,
+            StaticTarget target => target.ItemID,
+            _                   => 0
+        };
+
+        return itemID is 4017 or >= 6522 and <= 6569 or 11736;
+    }
+
+    private double SmeltingDifficulty => _resource switch
+    {
+        CraftResource.DullCopper => 65.0,
+        CraftResource.ShadowIron => 70.0,
+        CraftResource.Copper     => 75.0,
+        CraftResource.Bronze     => 80.0,
+        CraftResource.Gold       => 85.0,
+        CraftResource.Agapite    => 90.0,
+        CraftResource.Verite     => 95.0,
+        CraftResource.Valorite   => 99.0,
+        _                        => Math.Max(50, ExcelsiorMaterials.RequiredSkill(_resource))
+    };
+
+    private bool TrySmeltAtForge(Mobile from, object forge, int batchSize = 0, BaseOre pairedOre = null)
+    {
+        if (forge is MobileForge { Parent: not null } portable && !portable.CanSmelt(from, this))
+        {
+            return false;
+        }
+
+        var difficulty = SmeltingDifficulty;
+        if (difficulty > 50.0 && difficulty > from.Skills.Mining.Value)
+        {
+            from.SendLocalizedMessage(501986); // You have no idea how to smelt this strange ore!
+            return false;
+        }
+
+        var count = batchSize > 0 ? batchSize : Math.Min(Amount, 30000);
+        if (count <= 0 || ItemID == 0x19B7 && count < 2)
+        {
+            from.SendLocalizedMessage(501987); // There is not enough metal-bearing ore to make an ingot.
+            return false;
+        }
+
+        if (!from.CheckTargetSkill(SkillName.Mining, forge, difficulty - 25.0, difficulty + 25.0))
+        {
+            if (batchSize > 0)
+            {
+                ConsumeSmeltingBatch(count, pairedOre);
+                if (count == 1)
+                {
+                    from.SendMessage("You fail to smelt the ore and lose one piece.");
+                }
+                else
+                {
+                    from.SendMessage("You fail to smelt the two small ore pieces.");
+                }
+            }
+            else
+            {
+                if (Amount < 2)
+                {
+                    ItemID = ItemID == 0x19B9 ? 0x19B8 : 0x19B7;
+                }
+                else
+                {
+                    Amount /= 2;
+                }
+
+                from.SendLocalizedMessage(501990); // You burn away the impurities but are left with less useable metal.
+            }
+
+            return true;
+        }
+
+        var ingotAmount = count;
+        if (ItemID == 0x19B7)
+        {
+            ingotAmount = count / 2;
+            count = ingotAmount * 2;
+        }
+        else if (ItemID == 0x19B9)
+        {
+            ingotAmount = count * 2;
+        }
+
+        var ingot = GetIngot();
+        ingot.Amount = ingotAmount;
+        ConsumeSmeltingBatch(count, pairedOre);
+        var packed = from.AddToBackpack(ingot);
+        from.SendLocalizedMessage(501988); // You smelt the ore and put the metal in your backpack.
+        if (!packed && batchSize > 0)
+        {
+            from.SendMessage("Your backpack is full. The last ingots are at your feet.");
+        }
+
+        return packed;
+    }
+
+    private void ConsumeSmeltingBatch(int count, BaseOre pairedOre)
+    {
+        if (pairedOre == null)
+        {
+            Consume(count);
+            return;
+        }
+
+        Consume(1);
+        pairedOre.Consume(1);
+    }
+
     private class InternalTarget : Target
     {
         private readonly BaseOre m_Ore;
+        private readonly bool _singlePiece;
 
-        public InternalTarget(BaseOre ore) : base(2, false, TargetFlags.None) => m_Ore = ore;
-
-        private bool IsForge(object obj)
+        public InternalTarget(BaseOre ore, bool singlePiece = false) : base(2, false, TargetFlags.None)
         {
-            if (Core.ML && obj is Mobile { IsDeadBondedPet: true })
-            {
-                return false;
-            }
-
-            if (obj.GetType().IsDefined(typeof(ForgeAttribute), false))
-            {
-                return true;
-            }
-
-            var itemID = obj switch
-            {
-                Item item           => item.ItemID,
-                StaticTarget target => target.ItemID,
-                _                   => 0
-            };
-
-            return itemID is 4017 or >= 6522 and <= 6569 or 11736;
+            m_Ore = ore;
+            _singlePiece = singlePiece;
         }
 
         protected override void OnTarget(Mobile from, object targeted)
         {
             if (m_Ore.Deleted)
+            {
+                return;
+            }
+
+            if (_singlePiece && !CanSmeltOne(from, m_Ore))
             {
                 return;
             }
@@ -166,108 +337,19 @@ public abstract partial class BaseOre : Item
                 return;
             }
 
-            if (targeted is BaseOre ore)
+            if (!_singlePiece && targeted is BaseOre ore)
             {
                 OnTargetOre(from, ore);
                 return;
             }
 
-            if (targeted is MobileForge { Parent: not null } portable && !portable.CanSmelt(from, m_Ore))
-            {
-                return;
-            }
-
             if (IsForge(targeted))
             {
-                var difficulty = m_Ore._resource switch
-                {
-                    CraftResource.DullCopper => 65.0,
-                    CraftResource.ShadowIron => 70.0,
-                    CraftResource.Copper     => 75.0,
-                    CraftResource.Bronze     => 80.0,
-                    CraftResource.Gold       => 85.0,
-                    CraftResource.Agapite    => 90.0,
-                    CraftResource.Verite     => 95.0,
-                    CraftResource.Valorite   => 99.0,
-                    _                        => Math.Max(50, ExcelsiorMaterials.RequiredSkill(m_Ore._resource))
-                };
-
-                var minSkill = difficulty - 25.0;
-                var maxSkill = difficulty + 25.0;
-
-                if (difficulty > 50.0 && difficulty > from.Skills.Mining.Value)
-                {
-                    from.SendLocalizedMessage(501986); // You have no idea how to smelt this strange ore!
-                    return;
-                }
-
-                if (m_Ore.ItemID == 0x19B7 && m_Ore.Amount < 2)
-                {
-                    // There is not enough metal-bearing ore in this pile to make an ingot.
-                    from.SendLocalizedMessage(501987);
-                    return;
-                }
-
-                if (from.CheckTargetSkill(SkillName.Mining, targeted, minSkill, maxSkill))
-                {
-                    var toConsume = m_Ore.Amount;
-
-                    if (toConsume <= 0)
-                    {
-                        // There is not enough metal-bearing ore in this pile to make an ingot.
-                        from.SendLocalizedMessage(501987);
-                        return;
-                    }
-
-                    if (toConsume > 30000)
-                    {
-                        toConsume = 30000;
-                    }
-
-                    int ingotAmount;
-
-                    if (m_Ore.ItemID == 0x19B7)
-                    {
-                        ingotAmount = toConsume / 2;
-
-                        if (toConsume % 2 != 0)
-                        {
-                            --toConsume;
-                        }
-                    }
-                    else if (m_Ore.ItemID == 0x19B9)
-                    {
-                        ingotAmount = toConsume * 2;
-                    }
-                    else
-                    {
-                        ingotAmount = toConsume;
-                    }
-
-                    var ingot = m_Ore.GetIngot();
-                    ingot.Amount = ingotAmount;
-
-                    m_Ore.Consume(toConsume);
-                    from.AddToBackpack(ingot);
-                    // from.PlaySound( 0x57 );
-
-                    // You smelt the ore removing the impurities and put the metal in your backpack.
-                    from.SendLocalizedMessage(501988);
-                }
-                else
-                {
-                    if (m_Ore.Amount < 2)
-                    {
-                        m_Ore.ItemID = m_Ore.ItemID == 0x19B9 ? 0x19B8 : 0x19B7;
-                    }
-                    else
-                    {
-                        m_Ore.Amount /= 2;
-                    }
-
-                    // You burn away the impurities but are left with less useable metal.
-                    from.SendLocalizedMessage(501990);
-                }
+                m_Ore.TrySmeltAtForge(from, targeted, _singlePiece ? 1 : 0);
+            }
+            else if (_singlePiece)
+            {
+                from.SendMessage("Select a forge to smelt ore.");
             }
         }
 

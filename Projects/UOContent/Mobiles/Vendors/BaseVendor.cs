@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using ModernUO.Serialization;
 using Server.Collections;
 using Server.ContextMenus;
+using Server.Engines.BritanniaEconomy;
+using Server.Engines.BritanniaQuests;
 using Server.Engines.BulkOrders;
 using Server.Factions;
 using Server.Gumps;
@@ -542,6 +544,16 @@ namespace Server.Mobiles
                         amount = resp.Item.Amount;
                     }
 
+                    var lineSellTotal = ssi.GetSellPriceFor(resp.Item) * amount;
+                    var isPartialStack = amount < resp.Item.Amount;
+                    var wasPlayerConstructed = resp.Item.PlayerConstructed;
+
+                    if (seller is PlayerMobile sellerPm)
+                    {
+                        BritanniaQuestHooks.OnVendorItemSold(sellerPm, this, resp.Item, amount);
+                        BritanniaCurrencyService.OnCraftedItemSold(sellerPm, resp.Item, amount, lineSellTotal);
+                    }
+
                     if (ssi.IsResellable(resp.Item))
                     {
                         var found = false;
@@ -566,6 +578,7 @@ namespace Server.Mobiles
                                 sold = LiftItemDupe(resp.Item, resp.Item.Amount - amount) ?? resp.Item;
                             }
 
+                            sold.PlayerConstructed = false;
                             AddToBuyback(sold, buybackCapacity);
                         }
                     }
@@ -581,7 +594,12 @@ namespace Server.Mobiles
                         }
                     }
 
-                    GiveGold += ssi.GetSellPriceFor(resp.Item) * amount;
+                    if (isPartialStack && wasPlayerConstructed && !resp.Item.Deleted && resp.Item.RootParent == seller)
+                    {
+                        resp.Item.PlayerConstructed = true;
+                    }
+
+                    GiveGold += lineSellTotal;
                     break;
                 }
             }
@@ -1166,6 +1184,11 @@ namespace Server.Mobiles
             if (Core.ML && pm != null)
             {
                 pm.NextBODTurnInTime = Core.Now + TimeSpan.FromSeconds(10.0);
+            }
+
+            if (pm != null)
+            {
+                BritanniaCurrencyService.OnBulkOrderRedeemed(pm, deed, gold, fame);
             }
 
             deed.Delete();

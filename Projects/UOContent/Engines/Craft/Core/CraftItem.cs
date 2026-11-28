@@ -7,6 +7,8 @@ using Server.Gumps;
 using Server.Items;
 using Server.Logging;
 using Server.Mobiles;
+using Server.Engines.BritanniaEconomy;
+using Server.Engines.BritanniaQuests;
 using Server.Engines.Craft.T2A;
 using Server.Engines.DataDriven;
 
@@ -1568,6 +1570,12 @@ namespace Server.Engines.Craft
 
                     from.AddToBackpack(item);
 
+                    if (from is PlayerMobile crafter)
+                    {
+                        BritanniaCurrencyService.OnItemCrafted(crafter, this, item, endquality, typeRes);
+                        BritanniaQuestHooks.OnItemCrafted(crafter, item, craftSystem, endquality, typeRes);
+                    }
+
                     if (from.AccessLevel > AccessLevel.Player)
                     {
                         CommandLogging.WriteLine(
@@ -1854,6 +1862,12 @@ namespace Server.Engines.Craft
                     }
 
                     from.AddToBackpack(item);
+
+                    if (from is PlayerMobile crafter)
+                    {
+                        BritanniaCurrencyService.OnItemCrafted(crafter, this, item, endquality, typeRes);
+                        BritanniaQuestHooks.OnItemCrafted(crafter, item, craftSystem, endquality, typeRes);
+                    }
 
                     num = craftSystem.PlayEndingEffect(from, false, true, toolBroken, endquality, false, this);
 

@@ -1,5 +1,6 @@
 using System;
 using ModernUO.Serialization;
+using Server.Engines.BritanniaQuests;
 using Server.Factions;
 using Server.Gumps;
 using Server.Misc;
@@ -86,6 +87,12 @@ public partial class Moongate : Item
 
     public virtual void UseGate(Mobile m)
     {
+        if (!BritanniaQuestEscortService.CanUseMoongate(m, out var escortMsg))
+        {
+            m.SendMessage(0x22, escortMsg);
+            return;
+        }
+
         var flags = m.NetState?.Flags ?? ClientFlags.None;
 
         if (Sigil.ExistsOn(m))

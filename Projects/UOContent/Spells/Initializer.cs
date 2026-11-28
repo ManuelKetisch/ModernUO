@@ -1,6 +1,7 @@
 using System;
 using Server.Spells.Bushido;
 using Server.Spells.Chivalry;
+using Server.Spells.Druid;
 using Server.Spells.Eighth;
 using Server.Spells.Fifth;
 using Server.Spells.First;
@@ -100,6 +101,24 @@ namespace Server.Spells
             Register(62, typeof(FireElementalSpell));
             Register(63, typeof(WaterElementalSpell));
 
+            // Druid spells (300..315)
+            Register(300, typeof(LeafWhirlwindSpell));
+            Register(301, typeof(HollowReedSpell));
+            Register(302, typeof(PackOfBeastsSpell));
+            Register(303, typeof(SpringOfLifeSpell));
+            Register(304, typeof(GraspingRootsSpell));
+            Register(305, typeof(BlendWithForestSpell));
+            Register(306, typeof(SwarmOfInsectsSpell));
+            Register(307, typeof(VolcanicEruptionSpell));
+            Register(308, typeof(Druid.SummonFamiliarSpell));
+            Register(309, typeof(StoneCircleSpell));
+            Register(310, typeof(EnchantedGroveSpell));
+            Register(311, typeof(LureStoneSpell));
+            Register(312, typeof(NaturesPassageSpell));
+            Register(313, typeof(MushroomGatewaySpell));
+            Register(314, typeof(RestorativeSoilSpell));
+            Register(315, typeof(ShieldOfEarthSpell));
+
             if (Core.AOS)
             {
                 // Necromancy spells
@@ -114,7 +133,7 @@ namespace Server.Spells
                 Register(108, typeof(PainSpikeSpell));
                 Register(109, typeof(PoisonStrikeSpell));
                 Register(110, typeof(StrangleSpell));
-                Register(111, typeof(SummonFamiliarSpell));
+                Register(111, typeof(Necromancy.SummonFamiliarSpell));
                 Register(112, typeof(VampiricEmbraceSpell));
                 Register(113, typeof(VengefulSpiritSpell));
                 Register(114, typeof(WitherSpell));

@@ -5,6 +5,7 @@ using ModernUO.Serialization;
 using Server.Accounting;
 using Server.Collections;
 using Server.ContextMenus;
+using Server.Engines.BritanniaEconomy;
 using Server.Engines.Spawners;
 using Server.Ethics;
 using Server.Guilds;
@@ -3538,22 +3539,44 @@ namespace Server.Multis
             return false;
         }
 
+        public static int GetAccountHouseCount(Mobile m)
+        {
+            if (m?.Account is not IAccount a)
+            {
+                return 0;
+            }
+
+            var count = 0;
+
+            for (var i = 0; i < a.Length; ++i)
+            {
+                var mob = a[i];
+                if (mob != null && m_Table.TryGetValue(mob, out var list))
+                {
+                    foreach (var h in list)
+                    {
+                        if (!h.Deleted)
+                        {
+                            count++;
+                        }
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        public static int GetAccountHouseLimit(Mobile m) =>
+            1 + BritanniaEconomyState.GetBonusHouseSlots(m?.Account);
+
         public static bool HasAccountHouse(Mobile m)
         {
-            if (m.Account is not Account a)
+            if (m?.Account is not IAccount)
             {
                 return false;
             }
 
-            for (var i = 0; i < a.Length; ++i)
-            {
-                if (a[i] != null && HasHouse(a[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return GetAccountHouseCount(m) >= GetAccountHouseLimit(m);
         }
 
         public bool IsOwner(Mobile m) =>

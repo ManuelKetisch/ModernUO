@@ -15,6 +15,7 @@
 
 using System.Buffers;
 using CommunityToolkit.HighPerformance;
+using Server.Engines.BritanniaQuests;
 using Server.Engines.Help;
 using Server.Engines.MLQuests;
 using Server.Engines.Virtues;
@@ -485,6 +486,12 @@ public static class IncomingPlayerPackets
 
     public static void QuestGumpRequest(NetState state, IEntity e, EncodedReader reader)
     {
+        if (state.Mobile is PlayerMobile pm)
+        {
+            BritanniaQuestManager.OpenQuestLog(pm);
+            return;
+        }
+
         MLQuestSystem.QuestGumpRequest(state.Mobile);
     }
 

@@ -6,6 +6,7 @@ using Server.Engines.Atlas;
 using Server.Json;
 using Server.Logging;
 using Server.Maps;
+using Server.Mobiles;
 
 namespace Server.Engines.Spawners;
 
@@ -19,6 +20,11 @@ public static class TownNpcSpawns
 
     // Malas South wilderness spawner carrying a WanderingHealer that shared coordinates with a wildlife spawner.
     private static readonly Guid MalasSouthWanderingHealerGuid = new("27bdb175-d7c0-49c9-b389-b26fe028e58a");
+
+    private static readonly Guid _trammelJhelomTrainerGuid = new("475583fe-7aa2-4d4d-a789-692323e8d93e");
+    private static readonly Guid _feluccaJhelomTrainerGuid = new("ea1f28c4-10bb-429b-bac3-2fb7a5721ddf");
+    private static readonly Point3D _jhelomTrainerCounter = new(1436, 3820, 0);
+    private static readonly Point3D _jhelomTrainerTile = new(1435, 3821, 0);
 
     public static void Initialize()
     {
@@ -69,6 +75,8 @@ public static class TownNpcSpawns
             ReconcileRelativeFile($"Data/Spawns/{eraFolder}/trammel/Vendors.json", ref added, ref updated);
             ReconcileRelativeFile("Data/Spawns/shared/trammel/Vendors.json", ref added, ref updated);
             ReconcileRelativeFile("Data/Spawns/shared/trammel/TownsPeople.json", ref added, ref updated);
+            ReconcileRelativeFile("Data/Spawns/shared/trammel/TownsLife.json", ref added, ref updated);
+            ReconcileRelativeFile($"Data/Spawns/{eraFolder}/trammel/TownsLife.json", ref added, ref updated);
         }
 
         if (availableMaps.Includes(MapSelectionFlags.Felucca))
@@ -80,6 +88,9 @@ public static class TownNpcSpawns
 
             ReconcileRelativeFile("Data/Spawns/shared/felucca/Vendors.json", ref added, ref updated);
             ReconcileRelativeFile("Data/Spawns/shared/felucca/TownsPeople.json", ref added, ref updated);
+            ReconcileRelativeFile("Data/Spawns/shared/felucca/TownsLife.json", ref added, ref updated);
+            ReconcileRelativeFile($"Data/Spawns/{eraFolder}/felucca/TownsLife.json", ref added, ref updated);
+            ReconcileRelativeFile("Data/Spawns/shared/felucca/Khaldun.json", ref added, ref updated);
         }
 
         if (added > 0 || updated > 0)
@@ -179,7 +190,7 @@ public static class TownNpcSpawns
             return;
         }
 
-        if (coveredByOtherSpawner)
+        if (coveredByOtherSpawner || TryRelocateJhelomTrainer(definition, ref updated))
         {
             return;
         }
@@ -198,6 +209,73 @@ public static class TownNpcSpawns
         spawner.MoveToWorld(definition.Location, map);
         spawner.Respawn();
         added++;
+    }
+
+    private static bool TryRelocateJhelomTrainer(SpawnerDto definition, ref int updated)
+    {
+        var map = definition.Map;
+        if (definition.Location != _jhelomTrainerTile ||
+            !(map == Map.Trammel && definition.Guid == _trammelJhelomTrainerGuid ||
+              map == Map.Felucca && definition.Guid == _feluccaJhelomTrainerGuid))
+        {
+            return false;
+        }
+
+        foreach (var spawner in map.GetItemsAt<BaseSpawner>(_jhelomTrainerCounter))
+        {
+            if (spawner.Guid != definition.Guid || spawner.Location != _jhelomTrainerCounter)
+            {
+                continue;
+            }
+
+            if (spawner is not Spawner || spawner.Entries.Count != 1 ||
+                !spawner.Entries[0].SpawnedName.InsensitiveEquals(nameof(AnimalTrainer)) ||
+                !CanRelocateJhelomTrainer(spawner, definition.Location))
+            {
+                _logger.Warning("Jhelom trainer relocation needs review on {Map} for {Guid}.", map, spawner.Guid);
+                return true;
+            }
+
+            spawner.MoveToWorld(definition.Location, map);
+            foreach (var entity in spawner.Spawned.Keys)
+            {
+                if (entity is AnimalTrainer { Deleted: false, Controlled: false } trainer &&
+                    trainer.Spawner == spawner && trainer.Map == map)
+                {
+                    trainer.Home = definition.Location;
+                    trainer.HomeMap = map;
+                    trainer.MoveToWorld(definition.Location, map);
+                }
+            }
+
+            UpdateExistingSpawner(spawner, definition);
+            updated++;
+            _logger.Information("Relocated the existing Jhelom animal trainer spawner on {Map} to {Tile}.", map, definition.Location);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool CanRelocateJhelomTrainer(BaseSpawner spawner, Point3D destination)
+    {
+        var map = spawner.Map;
+        if (!Region.Find(destination, map).AllowSpawn() || !map.CanFit(destination, 16, checkMobiles: false))
+        {
+            return false;
+        }
+
+        foreach (var mobile in map.GetMobilesAt(destination.X, destination.Y))
+        {
+            if (mobile.Alive && (!mobile.Hidden || mobile.AccessLevel == AccessLevel.Player) &&
+                mobile.Z + 16 > destination.Z && destination.Z + 16 > mobile.Z &&
+                (mobile is not AnimalTrainer || mobile.Spawner != spawner))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool UpdateExistingSpawner(BaseSpawner spawner, SpawnerDto definition)

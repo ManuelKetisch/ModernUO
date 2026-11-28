@@ -8,9 +8,9 @@ namespace Server;
 public static class SoloProgression
 {
     public const int MaxSkill = 120;
-    public const int BaseStat = 125;
-    public const int MaxStat = 150;
-    public const int DefaultAttackChanceCap = 60;
+    public const int BaseStat = 225;
+    public const int MaxStat = 250;
+    public const int DefaultAttackChanceCap = 75;
     public const int PvMMissStreakThreshold = 2;
     public const double PvMMissStreakBonusStep = 0.15;
     public const double PvMMissStreakMaxChance = 0.98;

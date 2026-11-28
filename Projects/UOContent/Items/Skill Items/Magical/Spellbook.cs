@@ -23,7 +23,8 @@ public enum SpellbookType
     Ninja,
     Samurai,
     Arcanist,
-    Mystic
+    Mystic,
+    Druid
 }
 
 public enum BookQuality
@@ -280,6 +281,7 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
             5 => SpellbookType.Samurai,
             6 => SpellbookType.Arcanist,
             7 => SpellbookType.Mystic,
+            8 => SpellbookType.Druid,
             _ => SpellbookType.Regular
         };
 
@@ -382,6 +384,11 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
             return SpellbookType.Paladin;
         }
 
+        if (spellID >= 300 && spellID < 316)
+        {
+            return SpellbookType.Druid;
+        }
+
         if (spellID >= 400 && spellID < 406)
         {
             return SpellbookType.Samurai;
@@ -418,6 +425,8 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
     public static Spellbook FindArcanist(Mobile from) => Find(from, -1, SpellbookType.Arcanist);
 
     public static Spellbook FindMystic(Mobile from) => Find(from, -1, SpellbookType.Mystic);
+
+    public static Spellbook FindDruid(Mobile from) => Find(from, -1, SpellbookType.Druid);
 
     public static Spellbook Find(Mobile from, int spellID) => Find(from, spellID, GetTypeForSpell(spellID));
 
@@ -459,8 +468,6 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
 
     public static Spellbook FindSpellbookInList(List<Spellbook> list, Mobile from, int spellID, SpellbookType type)
     {
-        var pack = from.Backpack;
-
         for (var i = list.Count - 1; i >= 0; --i)
         {
             if (i >= list.Count)
@@ -470,8 +477,7 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
 
             var book = list[i];
 
-            if (!book.Deleted && (book.Parent == from || pack != null && book.Parent == pack) &&
-                ValidateSpellbook(book, spellID, type))
+            if (!book.Deleted && IsBookAccessible(book, from) && ValidateSpellbook(book, spellID, type))
             {
                 return book;
             }
@@ -480,6 +486,27 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
         }
 
         return null;
+    }
+
+    public static bool IsBookAccessible(Spellbook book, Mobile from)
+    {
+        if (book.Parent == from)
+        {
+            return true;
+        }
+
+        var pack = from.Backpack;
+        if (pack == null)
+        {
+            return false;
+        }
+
+        if (book.Parent == pack)
+        {
+            return true;
+        }
+
+        return book.Parent is Container { LootType: LootType.Blessed } blessedBag && blessedBag.Parent == pack;
     }
 
     public static List<Spellbook> FindAllSpellbooks(Mobile from)
@@ -497,9 +524,20 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
 
         for (var i = 0; i < pack?.Items.Count; ++i)
         {
-            if (pack.Items[i] is Spellbook sp)
+            var entry = pack.Items[i];
+            if (entry is Spellbook sp)
             {
                 list.Add(sp);
+            }
+            else if (entry is Container { LootType: LootType.Blessed } blessedBag)
+            {
+                for (var j = 0; j < blessedBag.Items.Count; ++j)
+                {
+                    if (blessedBag.Items[j] is Spellbook nestedBook)
+                    {
+                        list.Add(nestedBook);
+                    }
+                }
             }
         }
 
@@ -508,8 +546,10 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
 
     public static Spellbook FindEquippedSpellbook(Mobile from) => from.FindItemOnLayer<Spellbook>(Layer.OneHanded);
 
+    public virtual bool SupportsSpellbookType(SpellbookType type) => SpellbookType == type;
+
     public static bool ValidateSpellbook(Spellbook book, int spellID, SpellbookType type) =>
-        book.SpellbookType == type && (spellID == -1 || book.HasSpell(spellID));
+        book.SupportsSpellbookType(type) && (spellID == -1 || book.HasSpell(spellID));
 
     public override bool AllowSecureTrade(Mobile from, Mobile to, Mobile newOwner, bool accepted) =>
         Ethic.CheckTrade(from, to, newOwner, this) && base.AllowSecureTrade(from, to, newOwner, accepted);
@@ -619,14 +659,14 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
         }
     }
 
-    public bool HasSpell(int spellID)
+    public virtual bool HasSpell(int spellID)
     {
         spellID -= BookOffset;
 
         return spellID >= 0 && spellID < BookCount && (_content & ((ulong)1 << spellID)) != 0;
     }
 
-    public void DisplayTo(Mobile to)
+    public virtual void DisplayTo(Mobile to)
     {
         // The client must know about the spellbook or it will crash!
         var ns = to.NetState;
@@ -714,9 +754,7 @@ public partial class Spellbook : Item, ICraftable, ISlayer, IAosItem
 
     public override void OnDoubleClick(Mobile from)
     {
-        var pack = from.Backpack;
-
-        if (Parent == from || pack != null && Parent == pack)
+        if (IsBookAccessible(this, from))
         {
             DisplayTo(from);
         }

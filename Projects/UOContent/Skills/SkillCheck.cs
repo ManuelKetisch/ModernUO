@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using Server.Engines.BritanniaEconomy;
 using Server.Factions;
 using Server.Mobiles;
 
@@ -354,8 +355,17 @@ public static class SkillCheck
         };
     }
 
-    private static int GetStatMax(Mobile from) =>
-        SoloProgression.Enabled && from is PlayerMobile player ? SoloProgression.GetStatLimit(player) : _statMax;
+    public static int GetStatMax(Mobile from, Stat stat)
+    {
+        if (from is PlayerMobile player)
+        {
+            var baseMax = SoloProgression.Enabled ? SoloProgression.GetStatLimit(player) : _statMax;
+            var bonus = BritanniaEconomyState.GetBonusIndividualStatCap(player, stat);
+            return Math.Min(BritanniaEconomyState.MaxIndividualStatCap, baseMax + bonus);
+        }
+
+        return _statMax;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool CanRaise(Mobile from, Stat stat)
@@ -368,7 +378,7 @@ public static class SkillCheck
             }
         }
 
-        var statMax = GetStatMax(from);
+        var statMax = GetStatMax(from, stat);
         return stat switch
         {
             Stat.Str => from.StrLock == StatLockType.Up && from.RawStr < statMax,
@@ -381,7 +391,7 @@ public static class SkillCheck
     public static void IncreaseStat(Mobile from, Stat stat, bool atrophy)
     {
         atrophy = !SoloProgression.AppliesTo(from) && (atrophy || from.RawStatTotal >= from.StatCap);
-        var statMax = GetStatMax(from);
+        var statMax = GetStatMax(from, stat);
 
         switch (stat)
         {

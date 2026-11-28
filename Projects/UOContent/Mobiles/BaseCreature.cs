@@ -5,6 +5,8 @@ using ModernUO.Serialization;
 using Server.Collections;
 using Server.ContextMenus;
 using Server.Engines.BioEngineering;
+using Server.Engines.BritanniaEconomy;
+using Server.Engines.BritanniaQuests;
 using Server.Engines.CannedEvil;
 using Server.Engines.ConPVP;
 using Server.Engines.DataDriven;
@@ -1531,6 +1533,17 @@ namespace Server.Mobiles
         public virtual ScaleType ScaleType => ScaleType.Red;
 
         public virtual bool CanTeach => false;
+
+        /// <summary>
+        /// Maximum teachable skill value in Fixed-Point-Format (420 = 42.0).
+        /// </summary>
+        public virtual int MaxTeachFixedPoint => 420;
+
+        /// <summary>
+        /// Calculates the maximum teachable skill value in Fixed-Point-Format (420 = 42.0) for a given skill.
+        /// </summary>
+        public virtual int GetTeachCapFixedPoint(Skill ourSkill) =>
+            Math.Min(ourSkill.BaseFixedPoint / 3, MaxTeachFixedPoint);
 
         public virtual bool CanHeal => false;
         public virtual bool CanHealOwner => false;
@@ -3156,6 +3169,11 @@ namespace Server.Mobiles
 
             AddCustomContextEntries(from, ref list);
 
+            if (this is not BritanniaQuestGiver)
+            {
+                BritanniaQuestHooks.AddNpcContextMenuEntries(this, from, ref list);
+            }
+
             if (CanManagePetProgression(from))
             {
                 list.Add(new PetProgressionEntry());
@@ -3173,12 +3191,7 @@ namespace Server.Mobiles
 
                     if (skill?.Base >= 60.0 && CheckTeach(skill.SkillName, from))
                     {
-                        var toTeach = skill.BaseFixedPoint / 3;
-
-                        if (toTeach > 420)
-                        {
-                            toTeach = 420;
-                        }
+                        var toTeach = GetTeachCapFixedPoint(skill);
 
                         list.Add(new TeachEntry((SkillName)i, toTeach > theirSkill.BaseFixedPoint));
                     }
@@ -3409,6 +3422,11 @@ namespace Server.Mobiles
                 CheckShout(mobile, oldLocation);
             }
 
+            if (this is not BritanniaQuestGiver)
+            {
+                BritanniaQuestHooks.OnNpcPlayerApproach(this, m, oldLocation);
+            }
+
             if (m_NoDupeGuards == m)
             {
                 return;
@@ -3474,6 +3492,11 @@ namespace Server.Mobiles
             if (MLQuestSystem.Enabled && CanGiveMLQuest)
             {
                 list.Add(1072269); // Quest Giver
+            }
+
+            if (this is not BritanniaQuestGiver)
+            {
+                BritanniaQuestHooks.AppendNpcQuestProperties(this, list);
             }
 
             if (Core.ML)
@@ -3959,6 +3982,9 @@ namespace Server.Mobiles
                             MLQuestSystem.HandleKill(pm, this);
                         }
 
+                        BritanniaCurrencyService.OnCreatureKilled(this, pm);
+                        BritanniaQuestHooks.OnCreatureKilled(pm, this, c);
+
                         if (givenQuestKill)
                         {
                             continue;
@@ -3988,7 +4014,7 @@ namespace Server.Mobiles
 
             if (DeleteCorpseOnDeath)
             {
-                c.Delete();
+                c?.Delete();
             }
 
             CreatureEvents.CreatureDeathEvent(this);
@@ -4437,7 +4463,8 @@ namespace Server.Mobiles
                 {
                     if (m.Map == master.Map && master.InRange(m, 3) && m is BaseCreature
                             { Controlled: true, ControlOrder: OrderType.Guard or OrderType.Follow or OrderType.Come } pet &&
-                        pet.ControlMaster == master && (!onlyBonded || pet.IsBonded))
+                        pet.ControlMaster == master && (!onlyBonded || pet.IsBonded) &&
+                        BritanniaQuestEscortService.CanPetTeleportWithMaster(pet, map, loc))
                     {
                         m.MoveToWorld(loc, map);
                     }
@@ -4451,7 +4478,8 @@ namespace Server.Mobiles
             {
                 if (m is BaseCreature
                         { Controlled: true, ControlOrder: OrderType.Guard or OrderType.Follow or OrderType.Come } pet &&
-                    pet.ControlMaster == master && (!onlyBonded || pet.IsBonded))
+                    pet.ControlMaster == master && (!onlyBonded || pet.IsBonded) &&
+                    BritanniaQuestEscortService.CanPetTeleportWithMaster(pet, map, loc))
                 {
                     queue.Enqueue(pet);
                 }
@@ -5023,18 +5051,14 @@ namespace Server.Mobiles
             var ourSkill = Skills[skill];
             var theirSkill = m.Skills[skill];
 
-            if (ourSkill == null || theirSkill == null)
+            if (ourSkill == null || theirSkill == null || ourSkill.BaseFixedPoint < 600)
             {
                 return TeachResult.Failure;
             }
 
-            var baseToSet = ourSkill.BaseFixedPoint / 3;
+            var baseToSet = GetTeachCapFixedPoint(ourSkill);
 
-            if (baseToSet > 420)
-            {
-                baseToSet = 420;
-            }
-            else if (baseToSet < 200)
+            if (baseToSet <= 0)
             {
                 return TeachResult.Failure;
             }

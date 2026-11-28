@@ -34,7 +34,8 @@ public partial class TradeResourceStorage : Item, ICraftable
             typeof(Nightshade), typeof(SpidersSilk), typeof(SulfurousAsh), typeof(BatWing), typeof(DaemonBlood),
             typeof(GraveDust), typeof(NoxCrystal), typeof(PigIron), typeof(DeadWood), typeof(DragonsBlood),
             typeof(FertileDirt), typeof(ZoogiFungus), typeof(Bone), typeof(DaemonBone), typeof(PotionKeg),
-            typeof(BlankScroll), typeof(Bottle), typeof(Sand), typeof(KeyRing), typeof(Beeswax), typeof(EtherealPowder)
+            typeof(BlankScroll), typeof(Bottle), typeof(Sand), typeof(KeyRing), typeof(Beeswax), typeof(EtherealPowder),
+            typeof(SpringWater), typeof(PetrifiedWood), typeof(DestroyingAngel)
         ],
         [
             typeof(Log), typeof(OakLog), typeof(AshLog), typeof(YewLog), typeof(HeartwoodLog),

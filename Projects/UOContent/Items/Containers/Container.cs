@@ -1,6 +1,8 @@
 using ModernUO.Serialization;
 using Server.Collections;
 using Server.ContextMenus;
+using Server.Engines.BritanniaEconomy;
+using Server.Engines.BritanniaQuests;
 using Server.Mobiles;
 using Server.Multis;
 using Server.Systems.FeatureFlags;
@@ -253,12 +255,38 @@ public partial class Backpack : BaseContainer, IDyable
     {
         get
         {
+            if (Parent is PlayerMobile pm && pm.Backpack == this)
+            {
+                var baseMax = Core.ML ? 550 : base.DefaultMaxWeight;
+                return baseMax + BritanniaEconomyState.GetBonusBackpackWeight(pm);
+            }
+
             if (Core.ML && Parent is Mobile m && m.Player && m.Backpack == this)
             {
                 return 550;
             }
 
             return base.DefaultMaxWeight;
+        }
+    }
+
+    public override void OnItemAdded(Item item)
+    {
+        base.OnItemAdded(item);
+
+        if (!World.Loading && Parent is PlayerMobile pm && pm.Backpack == this)
+        {
+            BritanniaQuestHooks.OnPlayerInventoryChanged(pm);
+        }
+    }
+
+    public override void OnItemRemoved(Item item)
+    {
+        base.OnItemRemoved(item);
+
+        if (!World.Loading && Parent is PlayerMobile pm && pm.Backpack == this)
+        {
+            BritanniaQuestHooks.OnPlayerInventoryChanged(pm);
         }
     }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ModernUO.Serialization;
 using Server.Collections;
+using Server.Engines.BritanniaQuests;
 using Server.Factions;
 using Server.Gumps;
 using Server.Maps;
@@ -66,6 +67,12 @@ public partial class PublicMoongate : Item
 
     public bool UseGate(Mobile m)
     {
+        if (!BritanniaQuestEscortService.CanUsePublicMoongate(m, out var escortMsg))
+        {
+            m.SendMessage(0x22, escortMsg);
+            return false;
+        }
+
         if (m.Criminal)
         {
             m.SendLocalizedMessage(1005561, "", 0x22); // Thou'rt a criminal and cannot escape so easily.
@@ -501,6 +508,10 @@ public class MoongateGump : DynamicGump
         else if (from.Spell != null)
         {
             from.SendLocalizedMessage(1049616); // You are too busy to do that at the moment.
+        }
+        else if (!BritanniaQuestEscortService.CanUsePublicMoongate(from, out var escortMsg))
+        {
+            from.SendMessage(0x22, escortMsg);
         }
         else if (from.Map == list.Map && from.InRange(entry.Location, 1))
         {
