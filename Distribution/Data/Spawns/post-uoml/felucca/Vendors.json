@@ -530,7 +530,7 @@
     "homeRange": 0,
     "walkingRange": -1,
     "entries": [
-      { "name": "treasurelevel1h", "maxCount": 1, "probability": 100 }
+      { "name": "TreasureChestLevel1", "maxCount": 1, "probability": 100 }
     ]
   },
   {
@@ -546,7 +546,7 @@
     "homeRange": 0,
     "walkingRange": -1,
     "entries": [
-      { "name": "treasurelevel1h", "maxCount": 1, "probability": 100 }
+      { "name": "TreasureChestLevel1", "maxCount": 1, "probability": 100 }
     ]
   },
   {
