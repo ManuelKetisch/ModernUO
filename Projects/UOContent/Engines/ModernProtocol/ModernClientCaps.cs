@@ -21,9 +21,10 @@ public sealed class ModernClientCaps
     public const ulong Cap_SilentInventorySync = 1UL << 9;
     public const ulong Cap_Atlas = 1UL << 10;
     public const ulong Cap_AtlasFeatures = 1UL << 11;
+    public const ulong Cap_CompanionOrders = 1UL << 12;
 
     /// <summary>
-    /// Base UOContent-only capabilities (<c>bits 0..7</c> and <c>bits 9..11</c>), excluding <see cref="Cap_DynamicViewRange"/> (<c>bit 8</c>).
+    /// Base UOContent-only capabilities, excluding <see cref="Cap_DynamicViewRange"/> (<c>bit 8</c>).
     /// Live servers enable <see cref="AllKnownCapMask"/> in <see cref="ModernProtocolRouter.Configure"/> when
     /// <see cref="Core.GlobalMaxViewRange"/> exceeds <see cref="Core.GlobalUpdateRange"/>.
     /// </summary>
@@ -38,10 +39,11 @@ public sealed class ModernClientCaps
         | Cap_InstanceStatus
         | Cap_SilentInventorySync
         | Cap_Atlas
-        | Cap_AtlasFeatures;
+        | Cap_AtlasFeatures
+        | Cap_CompanionOrders;
 
     /// <summary>
-    /// Mask of all defined capability bits (<c>bits 0..11</c>); reserved bits <c>12..63</c> are always masked off.
+    /// Mask of all defined capability bits. Reserved bits are always masked off.
     /// </summary>
     public const ulong AllKnownCapMask = DefaultServerCapMask | Cap_DynamicViewRange;
 
@@ -49,6 +51,7 @@ public sealed class ModernClientCaps
     internal TokenBucket TooltipBucket;
     internal TokenBucket StashBucket;
     internal TokenBucket PetDirectiveBucket;
+    internal TokenBucket CompanionOrdersBucket;
     internal TokenBucket InventorySyncBucket;
     internal TokenBucket AtlasPartyBucket;
     internal int MalformedViolationCount;

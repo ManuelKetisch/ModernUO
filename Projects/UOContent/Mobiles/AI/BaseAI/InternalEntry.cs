@@ -97,7 +97,7 @@ internal sealed class InternalEntry : ContextMenuEntry
         bc.AIObject.BeginPickTarget(from, _order);
     }
 
-    private void HandleReleaseOrder(Mobile from, BaseCreature bc)
+    internal static void HandleReleaseOrder(Mobile from, BaseCreature bc)
     {
         // No roll: a refused one would only drain loyalty toward the involuntary release the
         // drain performs anyway. Whoever can command the creature may dismiss it.

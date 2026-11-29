@@ -551,15 +551,9 @@ public abstract partial class BaseAI
         }
 
         var directive = Mobile.TacticalDirective;
-        if (directive == PetTacticalDirective.Passive)
+        if (directive == PetTacticalDirective.Passive && Mobile.ControlOrder != OrderType.Attack)
         {
             StandDownPassive();
-            if (Mobile.ControlOrder == OrderType.Attack)
-            {
-                var master = Mobile.ControlMaster;
-                Mobile.ControlTarget = master;
-                Mobile.SetControlOrder(master != null ? OrderType.Follow : OrderType.Stay, null, false);
-            }
         }
         else if (!Mobile.IsDeadPet)
         {
@@ -762,13 +756,6 @@ public abstract partial class BaseAI
             return true;
         }
 
-        if (Mobile.TacticalDirective == PetTacticalDirective.Passive)
-        {
-            StandDownPassive();
-            ResumePersistentOrder();
-            return true;
-        }
-
         if (IsInvalidControlTarget(Mobile.ControlTarget))
         {
             HandleInvalidControlTarget();
@@ -797,6 +784,13 @@ public abstract partial class BaseAI
         DebugSay("Target is either dead, hidden, or out of range.");
 
         ResumePersistentOrder();
+
+        // Passive pets obey the explicit target and stand down when that target is gone.
+        if (Mobile.TacticalDirective == PetTacticalDirective.Passive)
+        {
+            StandDownPassive();
+            return;
+        }
 
         // A resumed Guard engages through its own scan; other fallbacks chain an explicit Attack.
         if (Mobile.ControlOrder == OrderType.Guard ||

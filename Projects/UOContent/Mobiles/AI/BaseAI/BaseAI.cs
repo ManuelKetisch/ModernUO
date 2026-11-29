@@ -150,9 +150,12 @@ public abstract partial class BaseAI
 
         if (Mobile.Controlled && Mobile.TacticalDirective == PetTacticalDirective.Passive)
         {
-            DebugSay("Passive directive; standing down.");
-            Mobile.Warmode = false;
-            Mobile.Combatant = null;
+            if (Mobile.ControlOrder != OrderType.Attack)
+            {
+                DebugSay("Passive directive; standing down.");
+                StandDownPassive();
+            }
+
             return false;
         }
 
@@ -294,7 +297,7 @@ public abstract partial class BaseAI
         if (Mobile.Controlled && !Mobile.IsDeadPet)
         {
             var directive = Mobile.TacticalDirective;
-            if (directive == PetTacticalDirective.Passive)
+            if (directive == PetTacticalDirective.Passive && Mobile.ControlOrder != OrderType.Attack)
             {
                 StandDownPassive();
             }
@@ -507,7 +510,8 @@ public abstract partial class BaseAI
 
     public virtual bool DoActionCombat()
     {
-        if (Mobile.Controlled && Mobile.TacticalDirective == PetTacticalDirective.Passive)
+        if (Mobile.Controlled && Mobile.TacticalDirective == PetTacticalDirective.Passive &&
+            Mobile.ControlOrder != OrderType.Attack)
         {
             StandDownPassive();
             Action = ActionType.Wander;
@@ -967,7 +971,7 @@ public abstract partial class BaseAI
 
     private bool HandleControlled()
     {
-        if (Mobile.TacticalDirective == PetTacticalDirective.Passive)
+        if (Mobile.TacticalDirective == PetTacticalDirective.Passive && Mobile.ControlOrder != OrderType.Attack)
         {
             Mobile.FocusMob = null;
             return false;

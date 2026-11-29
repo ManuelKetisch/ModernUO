@@ -21,6 +21,7 @@ public sealed class PetDirectiveTests : IDisposable
         _protocolScope = ModernProtocolRouter.PushTestIsolationScope();
         _telegraphScope = TelegraphZone.PushTestIsolationScope();
         PetDirectiveHandler.RegisterHandlers();
+        CompanionOrderHandler.Configure();
         _session = new ModernProtocolTestSession();
     }
 
@@ -124,6 +125,91 @@ public sealed class PetDirectiveTests : IDisposable
         var writer = new SpanWriter(buffer);
         PetDirectiveHandler.WriteFrame(ref writer, petSerial, directive, targetSerial, roleState);
         return buffer;
+    }
+
+    private void SendCompanionOrder(CompanionOrderHandler.Command order, params Serial[] pets)
+    {
+        var payload = new byte[2 + pets.Length * sizeof(uint)];
+        var writer = new SpanWriter(payload);
+        writer.Write((byte)order);
+        writer.Write((byte)pets.Length);
+        foreach (var pet in pets)
+        {
+            writer.Write(pet.Value);
+        }
+
+        ModernProtocolTestHelpers.DispatchWireFrame(
+            _session.NetState,
+            ModernProtocolTestHelpers.BuildEnvelope(ModernProtocolPackets.OpCompanionOrders, payload)
+        );
+    }
+
+    [Fact]
+    public void CompanionKillUsesOneTargetForSelectedPetsAndRespectsPassiveAfterTheTargetIsGone()
+    {
+        var owner = _session.Player;
+        PlaceMobile(owner, new Point3D(300, 300, 0), Map.Felucca);
+        ModernProtocolTestHelpers.Negotiate(_session.NetState, ModernClientCaps.Cap_CompanionOrders);
+
+        var first = CreateBarePet(owner, new Point3D(301, 300, 0), Map.Felucca);
+        var second = CreateBarePet(owner, new Point3D(301, 301, 0), Map.Felucca);
+        var omitted = CreateBarePet(owner, new Point3D(300, 301, 0), Map.Felucca);
+        var enemy = _session.NewCreature();
+        enemy.MoveToWorld(new Point3D(302, 301, 0), Map.Felucca);
+        Assert.True(first.TrySetTacticalDirective(owner, PetTacticalDirective.Passive, notifyOwner: false));
+
+        SendCompanionOrder(CompanionOrderHandler.Command.Kill, first.Serial, second.Serial);
+        var cursor = Assert.IsAssignableFrom<Server.Targeting.Target>(owner.Target);
+        Assert.Null(first.Combatant);
+        Assert.Null(second.Combatant);
+        cursor.Invoke(owner, enemy);
+
+        Assert.Same(enemy, first.ControlTarget);
+        Assert.Same(enemy, second.ControlTarget);
+        Assert.Null(omitted.Combatant);
+        Assert.True(first.AIObject.Obey());
+        Assert.Equal(OrderType.Attack, first.ControlOrder);
+        Assert.Same(enemy, first.Combatant);
+        Assert.Equal(PetTacticalDirective.Passive, first.TacticalDirective);
+
+        enemy.Hidden = true;
+        Assert.True(first.AIObject.Obey());
+        Assert.NotEqual(OrderType.Attack, first.ControlOrder);
+        Assert.Null(first.Combatant);
+    }
+
+    [Fact]
+    public void CompanionTargetRevalidatesOwnershipAndRangeAndKeepsOtherCursorsIntact()
+    {
+        var owner = _session.Player;
+        PlaceMobile(owner, new Point3D(300, 300, 0), Map.Felucca);
+        ModernProtocolTestHelpers.Negotiate(_session.NetState, ModernClientCaps.Cap_CompanionOrders);
+
+        var first = CreateBarePet(owner, new Point3D(301, 300, 0), Map.Felucca);
+        var second = CreateBarePet(owner, new Point3D(301, 301, 0), Map.Felucca);
+        var otherOwner = CreateCombatPlayer(new Point3D(300, 301, 0), Map.Felucca);
+        var otherPet = CreateBarePet(otherOwner, new Point3D(301, 302, 0), Map.Felucca);
+
+        first.AIObject.BeginPickTarget(owner, OrderType.Attack);
+        var previousCursor = owner.Target;
+        SendCompanionOrder(CompanionOrderHandler.Command.Follow, first.Serial);
+        Assert.Same(previousCursor, owner.Target);
+        owner.Target = null;
+
+        SendCompanionOrder(CompanionOrderHandler.Command.Follow, first.Serial, second.Serial, otherPet.Serial);
+        var cursor = Assert.IsAssignableFrom<Server.Targeting.Target>(owner.Target);
+        Assert.True(first.SetControlMaster(otherOwner));
+        second.MoveToWorld(new Point3D(345, 300, 0), Map.Felucca);
+        cursor.Invoke(owner, owner);
+        Assert.NotSame(owner, first.ControlTarget);
+        Assert.NotSame(owner, second.ControlTarget);
+        Assert.NotSame(owner, otherPet.ControlTarget);
+
+        second.MoveToWorld(new Point3D(301, 301, 0), Map.Felucca);
+        SendCompanionOrder(CompanionOrderHandler.Command.FollowMe, second.Serial);
+        Assert.Equal(OrderType.Follow, second.ControlOrder);
+        Assert.Same(owner, second.ControlTarget);
+        Assert.Null(owner.Target);
     }
 
     [Fact]

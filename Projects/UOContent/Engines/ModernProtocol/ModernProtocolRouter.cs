@@ -68,7 +68,7 @@ public static class ModernProtocolRouter
     }
 
     /// <summary>
-    /// Returns the canonical capability bit required for opcodes <c>0x03..0x0B</c>, or <c>0</c> for non-canonical opcodes.
+    /// Returns the capability required for the opcode, or zero when no mapping is defined.
     /// </summary>
     public static ulong GetRequiredCapBit(byte op) =>
         op switch
@@ -83,6 +83,7 @@ public static class ModernProtocolRouter
             ModernProtocolPackets.OpInstanceStatus => ModernClientCaps.Cap_InstanceStatus,
             ModernProtocolPackets.OpInventorySync => ModernClientCaps.Cap_SilentInventorySync,
             ModernProtocolPackets.OpAtlasParty => ModernClientCaps.Cap_AtlasFeatures,
+            ModernProtocolPackets.OpCompanionOrders => ModernClientCaps.Cap_CompanionOrders,
             _ => 0UL
         };
 
@@ -462,6 +463,7 @@ public static class ModernProtocolRouter
                 PetDirectiveBurst
             ),
             ModernProtocolPackets.OpAtlasParty => entry.AtlasPartyBucket.TryConsume(nowTick, 3, 5),
+            ModernProtocolPackets.OpCompanionOrders => entry.CompanionOrdersBucket.TryConsume(nowTick, 4, 4),
             ModernProtocolPackets.OpInventorySync => entry.InventorySyncBucket.TryConsume(
                 nowTick,
                 InventorySyncRatePerSecond,
