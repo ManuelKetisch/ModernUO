@@ -552,6 +552,13 @@ public sealed class SAItemizationAndCraftingTests : IDisposable
     }
 
     [Fact]
+    public void ColdBloodIsAvailableFromParagonsAndLevelSixTreasureMapChests()
+    {
+        Assert.Single(Paragon.Artifacts, type => type == typeof(ColdBlood));
+        Assert.Single(TreasureMapChest.Artifacts, type => type == typeof(ColdBlood));
+    }
+
+    [Fact]
     public void Phase1_LootPoolsParagonsChestsDoomAndToT_AreUpgradedForSolo()
     {
         // Earrings in Loot.JewelryTypes

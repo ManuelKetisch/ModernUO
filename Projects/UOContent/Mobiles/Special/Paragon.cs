@@ -29,7 +29,7 @@ public static class Paragon
         typeof(GoldBricks), typeof(PhillipsWoodenSteed),
         typeof(AlchemistsBauble), typeof(ArcticDeathDealer),
         typeof(BlazeOfDeath), typeof(BowOfTheJukaKing),
-        typeof(BurglarsBandana), typeof(CavortingClub),
+        typeof(BurglarsBandana), typeof(CavortingClub), typeof(ColdBlood),
         typeof(EnchantedTitanLegBone), typeof(GwennosHarp),
         typeof(IolosLute), typeof(LunaLance),
         typeof(NightsKiss), typeof(NoxRangersHeavyCrossbow),
