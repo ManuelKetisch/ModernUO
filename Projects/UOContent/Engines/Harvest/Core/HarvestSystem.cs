@@ -209,12 +209,11 @@ namespace Server.Engines.Harvest
                             SkillCheck.GainCompletedActionStat(from, statSkill);
                             SendSuccessTo(from, item, resource);
 
-                            // Fallbacks and tools that upgrade the yield do not identify the vein itself.
-                            if (def.Skill is SkillName.Mining or SkillName.Lumberjacking &&
-                                from is PlayerMobile player && vein == bank.DefaultVein &&
-                                resource == vein.PrimaryResource && type == resource.Types[0])
+                            if (def.Skill is SkillName.Mining or SkillName.Lumberjacking && from is PlayerMobile player)
                             {
-                                AtlasDiscoveries.Record(player, def, map, loc, type);
+                                // A fallback or tool-modified vein is evidence of a harvest at this bank.
+                                var confirmed = vein == bank.DefaultVein && resource == vein.PrimaryResource;
+                                AtlasDiscoveries.Record(player, def, map, loc, resource.Types[0], confirmed);
                             }
                         }
                         else

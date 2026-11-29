@@ -10,9 +10,10 @@ namespace Server.Engines.Atlas;
 
 public sealed class AtlasDiscoveries : GenericPersistence
 {
+    private const int SaveVersion = 1;
     private static readonly Dictionary<Serial, Dictionary<AtlasPoint, Discovery>> _byCharacter = new();
 
-    private readonly record struct Discovery(AtlasPoint Point, CraftResource Resource)
+    private readonly record struct Discovery(AtlasPoint Point, CraftResource Resource, bool Confirmed)
     {
         public AtlasMarker Marker
         {
@@ -23,7 +24,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
                     ? $"{name} ore"
                     : Resource == CraftResource.RegularWood ? "Wood" : $"{name} logs";
 
-                return new AtlasMarker(Point, label);
+                return new AtlasMarker(Point, Confirmed ? label : $"{label} (harvested)");
             }
         }
     }
@@ -38,7 +39,8 @@ public sealed class AtlasDiscoveries : GenericPersistence
     public static void OnPlayerDeleted(PlayerMobile player) => _byCharacter.Remove(player.Serial);
 
     internal static void Record(
-        PlayerMobile player, HarvestDefinition definition, Map map, Point3D target, Type deliveredType
+        PlayerMobile player, HarvestDefinition definition, Map map, Point3D target, Type resourceType,
+        bool confirmed = true
     )
     {
         var layer = definition.Skill switch
@@ -53,9 +55,9 @@ public sealed class AtlasDiscoveries : GenericPersistence
             return;
         }
 
-        var resource = CraftResources.GetFromType(deliveredType);
-        var resourceType = kind == AtlasLayer.Ore ? CraftResourceType.Metal : CraftResourceType.Wood;
-        if (CraftResources.GetType(resource) != resourceType)
+        var resource = CraftResources.GetFromType(resourceType);
+        var expectedType = kind == AtlasLayer.Ore ? CraftResourceType.Metal : CraftResourceType.Wood;
+        if (CraftResources.GetType(resource) != expectedType)
         {
             return;
         }
@@ -72,7 +74,8 @@ public sealed class AtlasDiscoveries : GenericPersistence
 
         if (discoveries.TryGetValue(bank, out var previous))
         {
-            if (previous.Resource == resource)
+            if (previous.Confirmed && !confirmed ||
+                previous.Resource == resource && previous.Confirmed == confirmed)
             {
                 return;
             }
@@ -81,7 +84,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
             point = previous.Point;
         }
 
-        var discovery = new Discovery(point, resource);
+        var discovery = new Discovery(point, resource, confirmed);
         discoveries[bank] = discovery;
         AtlasMarkers.Send(player.NetState, discovery.Marker);
     }
@@ -99,7 +102,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
 
     public override void Serialize(IGenericWriter writer)
     {
-        writer.WriteEncodedInt(0);
+        writer.WriteEncodedInt(SaveVersion);
         writer.WriteEncodedInt(_byCharacter.Count);
         foreach (var (serial, discoveries) in _byCharacter)
         {
@@ -111,13 +114,15 @@ public sealed class AtlasDiscoveries : GenericPersistence
                 writer.Write(discovery.Point.X);
                 writer.Write(discovery.Point.Y);
                 writer.Write((ushort)discovery.Resource);
+                writer.Write(discovery.Confirmed);
             }
         }
     }
 
     public override void Deserialize(IGenericReader reader)
     {
-        if (reader.ReadEncodedInt() != 0)
+        var version = reader.ReadEncodedInt();
+        if (version is < 0 or > SaveVersion)
         {
             throw new InvalidDataException("Unknown atlas discovery save version.");
         }
@@ -133,7 +138,9 @@ public sealed class AtlasDiscoveries : GenericPersistence
             {
                 var bank = AtlasPoint.Read(reader);
                 var target = bank with { X = reader.ReadUShort(), Y = reader.ReadUShort() };
-                discoveries[bank] = new Discovery(target, (CraftResource)reader.ReadUShort());
+                var resource = (CraftResource)reader.ReadUShort();
+                var confirmed = version == 0 || reader.ReadBool();
+                discoveries[bank] = new Discovery(target, resource, confirmed);
             }
 
             if (World.FindMobile(serial) is PlayerMobile { Deleted: false })
