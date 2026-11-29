@@ -1,7 +1,9 @@
 using System;
+using System.Buffers.Binary;
 using Server.Items;
 using Server.Misc;
 using Server.Mobiles;
+using Server.Network;
 using Xunit;
 
 namespace Server.Tests;
@@ -82,6 +84,49 @@ public class SoloProgressionTests : IDisposable
         weaker.Use(player);
         Assert.False(weaker.Deleted);
         Assert.Equal(750, player.StatCap);
+    }
+
+    [Theory]
+    [InlineData(225)]
+    [InlineData(250)]
+    public void EffectiveStatsAndTheStatusPacketFollowSoloTrainingCeilings(int limit)
+    {
+        var expansion = Core.Expansion;
+        try
+        {
+            Core.Expansion = Expansion.EJ;
+            var player = _world.NewPlayer();
+            player.StatCap = 3 * limit;
+            player.RawStr = player.RawDex = player.RawInt = 175;
+            foreach (var stat in new[] { Stat.Str, Stat.Dex, Stat.Int })
+            {
+                SkillCheck.IncreaseStat(player, stat, false);
+            }
+
+            Assert.Equal((176, 176, 176), (player.RawStr, player.RawDex, player.RawInt));
+            Assert.Equal((176, 176, 176), (player.Str, player.Dex, player.Int));
+            Span<byte> status = stackalloc byte[OutgoingMobilePackets.MobileStatusLength];
+            status.Clear();
+            OutgoingMobilePackets.CreateMobileStatus(status, player, 1, false);
+            Assert.Equal(176, BinaryPrimitives.ReadInt16BigEndian(status[44..]));
+            Assert.Equal(176, BinaryPrimitives.ReadInt16BigEndian(status[46..]));
+            Assert.Equal(176, BinaryPrimitives.ReadInt16BigEndian(status[48..]));
+
+            player.RawStr = player.RawDex = player.RawInt = limit;
+            Assert.Equal((limit, limit, limit), (player.Str, player.Dex, player.Int));
+            player.AddStatMod(new StatMod(StatType.Str, "Test Str", 75, TimeSpan.Zero));
+            player.AddStatMod(new StatMod(StatType.Dex, "Test Dex", 75, TimeSpan.Zero));
+            player.AddStatMod(new StatMod(StatType.Int, "Test Int", 75, TimeSpan.Zero));
+            Assert.Equal((limit + 50, limit + 50, limit + 50), (player.Str, player.Dex, player.Int));
+
+            ServerConfiguration.SetSetting("progression.soloEnabled", false);
+            SoloProgression.Configure();
+            Assert.Equal((175, 175, 175), (player.Str, player.Dex, player.Int));
+        }
+        finally
+        {
+            Core.Expansion = expansion;
+        }
     }
 
     [Theory]

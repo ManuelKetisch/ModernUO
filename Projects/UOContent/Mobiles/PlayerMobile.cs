@@ -589,46 +589,42 @@ namespace Server.Mobiles
         [CommandProperty(AccessLevel.GameMaster)]
         public override int Str
         {
-            get
-            {
-                if (Core.ML && AccessLevel == AccessLevel.Player)
-                {
-                    return Math.Min(base.Str, 175);
-                }
-
-                return base.Str;
-            }
+            get => LimitEffectiveStat(base.Str, Stat.Str);
             set => base.Str = value;
         }
 
         [CommandProperty(AccessLevel.GameMaster)]
         public override int Int
         {
-            get
-            {
-                if (Core.ML && AccessLevel == AccessLevel.Player)
-                {
-                    return Math.Min(base.Int, 175);
-                }
-
-                return base.Int;
-            }
+            get => LimitEffectiveStat(base.Int, Stat.Int);
             set => base.Int = value;
         }
 
         [CommandProperty(AccessLevel.GameMaster)]
         public override int Dex
         {
-            get
-            {
-                if (Core.ML && AccessLevel == AccessLevel.Player)
-                {
-                    return Math.Min(base.Dex, 175);
-                }
-
-                return base.Dex;
-            }
+            get => LimitEffectiveStat(base.Dex, Stat.Dex);
             set => base.Dex = value;
+        }
+
+        private int LimitEffectiveStat(int value, Stat stat)
+        {
+            const int stockLimit = 175;
+            if (value <= stockLimit || !Core.ML || AccessLevel != AccessLevel.Player)
+            {
+                return value;
+            }
+
+            if (!SoloProgression.AppliesTo(this))
+            {
+                return stockLimit;
+            }
+
+            // Keep the stock headroom for stat modifiers above the higher Solo training cap.
+            const int modifierHeadroom = stockLimit - BritanniaEconomyState.BaseIndividualStatCap;
+            return value <= SoloProgression.BaseStat + modifierHeadroom
+                ? value
+                : Math.Min(value, SkillCheck.GetStatMax(this, stat) + modifierHeadroom);
         }
 
         public DuelContext DuelContext { get; private set; }
