@@ -220,7 +220,9 @@ public abstract partial class BaseOre : Item
         _                        => Math.Max(50, ExcelsiorMaterials.RequiredSkill(_resource))
     };
 
-    private bool TrySmeltAtForge(Mobile from, object forge, int batchSize = 0, BaseOre pairedOre = null)
+    private bool TrySmeltAtForge(
+        Mobile from, object forge, int batchSize = 0, BaseOre pairedOre = null, Container destination = null
+    )
     {
         if (forge is MobileForge { Parent: not null } portable && !portable.CanSmelt(from, this))
         {
@@ -285,6 +287,20 @@ public abstract partial class BaseOre : Item
 
         var ingot = GetIngot();
         ingot.Amount = ingotAmount;
+        if (destination != null)
+        {
+            if (!StorePackAnimalIngots(from, destination, ingot, count, pairedOre))
+            {
+                ingot.Delete();
+                from.SendMessage("Your pack animal has no room for the ingots.");
+                return false;
+            }
+
+            ConsumeSmeltingBatch(count, pairedOre);
+            from.SendMessage("You smelt the ore and put the ingots in your pack animal's backpack.");
+            return true;
+        }
+
         ConsumeSmeltingBatch(count, pairedOre);
         var packed = from.AddToBackpack(ingot);
         from.SendLocalizedMessage(501988); // You smelt the ore and put the metal in your backpack.
@@ -294,6 +310,38 @@ public abstract partial class BaseOre : Item
         }
 
         return packed;
+    }
+
+    private bool StorePackAnimalIngots(Mobile from, Container pack, Item ingot, int count, BaseOre pairedOre)
+    {
+        // The input is still in the pack. Check the capacity it will free upon consumption.
+        var remaining = Amount - (pairedOre == null ? count : 1);
+        var weightDelta = (int)Math.Ceiling(Weight * remaining) - PileWeight;
+        var itemDelta = remaining == 0 ? -1 : 0;
+        if (pairedOre != null)
+        {
+            weightDelta += (int)Math.Ceiling(pairedOre.Weight * (pairedOre.Amount - 1)) - pairedOre.PileWeight;
+            itemDelta -= pairedOre.Amount == 1 ? 1 : 0;
+        }
+
+        if (pack.CheckHold(from, ingot, false, false, 0, weightDelta))
+        {
+            foreach (var stack in pack.Items)
+            {
+                if (stack.StackWith(from, ingot, false))
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (!pack.CheckHold(from, ingot, false, true, itemDelta, weightDelta))
+        {
+            return false;
+        }
+
+        pack.DropItem(ingot);
+        return true;
     }
 
     private void ConsumeSmeltingBatch(int count, BaseOre pairedOre)

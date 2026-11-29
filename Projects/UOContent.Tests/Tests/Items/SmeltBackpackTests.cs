@@ -105,6 +105,126 @@ public class SmeltBackpackTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SmeltsOnlyTheSelectedPackAnimalOreAndKeepsIngotsInItsPack(bool selectOre)
+    {
+        using var clock = new TimerWheelScope();
+        using var world = new MobileTestHarness();
+        var player = CreatePlayer(world);
+        var horse = CreateHorse(world, player);
+        var forge = CreateForge(world, player);
+        var playerOre = world.TrackItem(new IronOre(3) { ItemID = 0x19B9 });
+        var horseOre = world.TrackItem(new IronOre(2) { ItemID = 0x19B9 });
+        var small1 = world.TrackItem(new IronOre { ItemID = 0x19B7 });
+        var small2 = world.TrackItem(new IronOre { ItemID = 0x19B7 });
+        var bag = world.TrackItem(new Bag());
+        player.Backpack.DropItem(playerOre);
+        horse.Backpack.DropItem(bag);
+        horse.Backpack.DropItem(small1);
+        bag.DropItem(small2);
+        bag.DropItem(horseOre);
+
+        var originalSkillCheck = Mobile.SkillCheckTargetHandler;
+        Mobile.SkillCheckTargetHandler = (_, _, _, _, _) => true;
+        try
+        {
+            Start(player, forge, selectOre ? horseOre : horse);
+            AdvanceBatch();
+            AdvanceBatch();
+            AdvanceBatch();
+            AdvanceBatch();
+            AdvanceBatch();
+
+            Assert.True(horseOre.Deleted);
+            Assert.True(small1.Deleted);
+            Assert.True(small2.Deleted);
+            Assert.Equal(5, horse.Backpack.GetAmount(typeof(IronIngot)));
+            Assert.Equal(0, player.Backpack.GetAmount(typeof(IronIngot)));
+            Assert.Equal(3, playerOre.Amount);
+        }
+        finally
+        {
+            CommandSystem.Handle(player, "[StopSmelting");
+            Mobile.SkillCheckTargetHandler = originalSkillCheck;
+        }
+    }
+
+    [Fact]
+    public void PackAnimalSmeltingRequiresOwnershipAndStopsWhenTheAnimalLeavesReach()
+    {
+        using var clock = new TimerWheelScope();
+        using var world = new MobileTestHarness();
+        var player = CreatePlayer(world);
+        var other = CreatePlayer(world);
+        var horse = CreateHorse(world, other);
+        var forge = CreateForge(world, player);
+        var ore = world.TrackItem(new IronOre(3) { ItemID = 0x19B9 });
+        horse.Backpack.DropItem(ore);
+
+        var originalSkillCheck = Mobile.SkillCheckTargetHandler;
+        Mobile.SkillCheckTargetHandler = (_, _, _, _, _) => true;
+        try
+        {
+            Start(player, forge, horse);
+            AdvanceBatch();
+            Assert.Equal(3, ore.Amount);
+            Assert.Equal(0, horse.Backpack.GetAmount(typeof(IronIngot)));
+
+            Assert.True(horse.SetControlMaster(player));
+            Start(player, forge, horse);
+            AdvanceBatch();
+            Assert.Equal(2, ore.Amount);
+
+            horse.MoveToWorld(new Point3D(1110, 1100, 0), player.Map);
+            AdvanceBatch();
+            AdvanceBatch();
+            Assert.Equal(2, ore.Amount);
+            Assert.Equal(2, horse.Backpack.GetAmount(typeof(IronIngot)));
+        }
+        finally
+        {
+            CommandSystem.Handle(player, "[StopSmelting");
+            Mobile.SkillCheckTargetHandler = originalSkillCheck;
+        }
+    }
+
+    [Fact]
+    public void PackAnimalSmeltingAccountsForTheSlotFreedByTheLastOrePiece()
+    {
+        using var clock = new TimerWheelScope();
+        using var world = new MobileTestHarness();
+        var player = CreatePlayer(world);
+        var horse = CreateHorse(world, player);
+        var forge = CreateForge(world, player);
+        var ore = world.TrackItem(new IronOre(2) { ItemID = 0x19B9 });
+        horse.Backpack.MaxItems = 1;
+        horse.Backpack.DropItem(ore);
+
+        var originalSkillCheck = Mobile.SkillCheckTargetHandler;
+        Mobile.SkillCheckTargetHandler = (_, _, _, _, _) => true;
+        try
+        {
+            Start(player, forge, horse);
+            AdvanceBatch();
+            Assert.Equal(2, ore.Amount);
+            Assert.Equal(0, horse.Backpack.GetAmount(typeof(IronIngot)));
+
+            ore.Amount = 1;
+            Start(player, forge, horse);
+            AdvanceBatch();
+            Assert.True(ore.Deleted);
+            Assert.Equal(2, horse.Backpack.GetAmount(typeof(IronIngot)));
+            Assert.Equal(1, horse.Backpack.TotalItems);
+        }
+        finally
+        {
+            CommandSystem.Handle(player, "[StopSmelting");
+            Mobile.SkillCheckTargetHandler = originalSkillCheck;
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void StopsWhenAskedOrWhenTheForgeIsOutOfRange(bool stopByCommand)
@@ -173,11 +293,24 @@ public class SmeltBackpackTests
         return forge;
     }
 
-    private static void Start(PlayerMobile player, Forge forge)
+    private static PackHorse CreateHorse(MobileTestHarness world, PlayerMobile owner)
+    {
+        var horse = world.Track(new PackHorse());
+        Assert.True(horse.SetControlMaster(owner));
+        horse.MoveToWorld(owner.Location, owner.Map);
+        return horse;
+    }
+
+    private static void Start(PlayerMobile player, Forge forge, object source = null)
     {
         BaseOre.Configure();
         Assert.True(CommandSystem.Handle(player, "[SmeltBackpack"));
         Assert.NotNull(player.Target);
+        if (source != null)
+        {
+            player.Target.Invoke(player, source);
+            Assert.NotNull(player.Target);
+        }
         player.Target.Invoke(player, forge);
     }
 
