@@ -85,6 +85,66 @@ public class SoloProgressionTests : IDisposable
     }
 
     [Theory]
+    [InlineData(SkillName.Mining)]
+    [InlineData(SkillName.Lumberjacking)]
+    public void CompletedCappedHarvestCanRaiseAStatOnceAndRespectsLocks(SkillName skillName)
+    {
+        using var random = new PredictableRandom(0);
+        var player = _world.NewPlayer();
+        player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
+        player.InitStats(45, 45, 45);
+        player.StrLock = StatLockType.Locked;
+        player.DexLock = StatLockType.Up;
+        player.IntLock = StatLockType.Locked;
+        var skill = player.Skills[skillName];
+        skill.Base = 100;
+
+        Assert.True(SkillCheck.CheckSkillForAction(player, skillName, 0, 100, out var pending));
+        Assert.Equal(45, player.RawDex);
+        Assert.Same(skill, pending);
+
+        SkillCheck.GainCompletedActionStat(player, pending);
+        Assert.Equal(46, player.RawDex);
+        Assert.Equal(100.0, skill.Base);
+
+        SkillCheck.GainCompletedActionStat(player, pending);
+        Assert.Equal(46, player.RawDex);
+
+        player.LastDexGain = DateTime.MinValue;
+        skill.SetLockNoRelay(SkillLock.Locked);
+        SkillCheck.GainCompletedActionStat(player, pending);
+        Assert.Equal(46, player.RawDex);
+    }
+
+    [Fact]
+    public void FailedActionDoesNotGainStatsEvenWhenTheStatRollWouldPass()
+    {
+        var saved = ServerConfiguration.GetSetting("stats.gainChanceMultiplier", 1.0);
+        try
+        {
+            ServerConfiguration.SetSetting("stats.gainChanceMultiplier", 20.0);
+            SkillCheck.Configure();
+            var player = _world.NewPlayer();
+            player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
+            player.InitStats(45, 45, 45);
+            player.StrLock = StatLockType.Up;
+            player.DexLock = player.IntLock = StatLockType.Locked;
+            player.Skills.Mining.Base = 100;
+
+            using var random = new PredictableRandom(10);
+            Assert.False(SkillCheck.Mobile_SkillCheckDirectLocation(player, SkillName.Mining, 0.25));
+            Assert.Equal(45, player.RawStr);
+            Assert.True(SkillCheck.Mobile_SkillCheckDirectLocation(player, SkillName.Mining, 0.75));
+            Assert.Equal(46, player.RawStr);
+        }
+        finally
+        {
+            ServerConfiguration.SetSetting("stats.gainChanceMultiplier", saved);
+            SkillCheck.Configure();
+        }
+    }
+
+    [Theory]
     [InlineData(225, false, 375)]
     [InlineData(245, false, 435)]
     [InlineData(250, true, 435)]

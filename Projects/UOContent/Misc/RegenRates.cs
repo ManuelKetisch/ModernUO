@@ -27,7 +27,7 @@ namespace Server.Misc
 
         private static void CheckBonusSkill(Mobile m, int cur, int max, SkillName skill)
         {
-            if (!m.Alive)
+            if (!m.Alive || cur >= max)
             {
                 return;
             }

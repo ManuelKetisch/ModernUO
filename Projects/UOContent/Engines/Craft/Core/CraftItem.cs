@@ -6,6 +6,7 @@ using Server.Factions;
 using Server.Gumps;
 using Server.Items;
 using Server.Logging;
+using Server.Misc;
 using Server.Mobiles;
 using Server.Engines.BritanniaEconomy;
 using Server.Engines.BritanniaQuests;
@@ -864,9 +865,16 @@ namespace Server.Engines.Craft
         public bool CheckSkills(
             Mobile from, Type typeRes, CraftSystem craftSystem, ref int quality,
             out bool allRequiredSkills, bool gainSkills
+        ) => CheckSkills(from, typeRes, craftSystem, ref quality, out allRequiredSkills, gainSkills, [], out _);
+
+        private bool CheckSkills(
+            Mobile from, Type typeRes, CraftSystem craftSystem, ref int quality,
+            out bool allRequiredSkills, bool gainSkills, Span<SkillName> statSkills, out int statSkillCount
         )
         {
-            var chance = GetSuccessChance(from, typeRes, craftSystem, gainSkills, out allRequiredSkills);
+            var chance = GetSuccessChance(
+                from, typeRes, craftSystem, gainSkills, out allRequiredSkills, statSkills, out statSkillCount
+            );
 
             if (GetExceptionalChance(craftSystem, chance, from) > Utility.RandomDouble())
             {
@@ -879,6 +887,11 @@ namespace Server.Engines.Craft
         public double GetSuccessChance(
             Mobile from, Type typeRes, CraftSystem craftSystem, bool gainSkills,
             out bool allRequiredSkills
+        ) => GetSuccessChance(from, typeRes, craftSystem, gainSkills, out allRequiredSkills, [], out _);
+
+        private double GetSuccessChance(
+            Mobile from, Type typeRes, CraftSystem craftSystem, bool gainSkills,
+            out bool allRequiredSkills, Span<SkillName> statSkills, out int statSkillCount
         )
         {
             var minMainSkill = 0.0;
@@ -886,6 +899,8 @@ namespace Server.Engines.Craft
             var valMainSkill = 0.0;
 
             allRequiredSkills = true;
+            statSkillCount = 0;
+            var deferStats = !statSkills.IsEmpty && SoloProgression.AppliesTo(from);
 
             for (var i = 0; i < Skills.Count; i++)
             {
@@ -909,7 +924,18 @@ namespace Server.Engines.Craft
 
                 if (gainSkills) // This is a passive check. Success chance is entirely dependant on the main skill
                 {
-                    from.CheckSkill(craftSkill.SkillToMake, minSkill, maxSkill);
+                    if (deferStats)
+                    {
+                        SkillCheck.CheckSkillForAction(from, craftSkill.SkillToMake, minSkill, maxSkill, out var statSkill);
+                        if (statSkill != null)
+                        {
+                            statSkills[statSkillCount++] = statSkill.SkillName;
+                        }
+                    }
+                    else
+                    {
+                        from.CheckSkill(craftSkill.SkillToMake, minSkill, maxSkill);
+                    }
                 }
             }
 
@@ -928,6 +954,14 @@ namespace Server.Engines.Craft
             }
 
             return chance;
+        }
+
+        private static void GainCompletedCraftStats(Mobile from, ReadOnlySpan<SkillName> statSkills)
+        {
+            foreach (var skill in statSkills)
+            {
+                SkillCheck.GainCompletedActionStat(from, from.Skills[skill]);
+            }
         }
 
         public void Craft(Mobile from, CraftSystem craftSystem, Type typeRes, BaseTool tool)
@@ -1466,7 +1500,10 @@ namespace Server.Engines.Craft
             TextDefinition message = null;
             var num = 0;
 
-            if (CheckSkills(from, typeRes, craftSystem, ref ignored, out var allRequiredSkills))
+            Span<SkillName> statSkills = stackalloc SkillName[Skills.Count];
+            if (CheckSkills(
+                    from, typeRes, craftSystem, ref ignored, out var allRequiredSkills, true, statSkills,
+                    out var statSkillCount))
             {
                 consumeRes = ConsumeRes(
                     from,
@@ -1569,6 +1606,7 @@ namespace Server.Engines.Craft
                     }
 
                     from.AddToBackpack(item);
+                    GainCompletedCraftStats(from, statSkills[..statSkillCount]);
 
                     if (from is PlayerMobile crafter)
                     {
@@ -1792,7 +1830,10 @@ namespace Server.Engines.Craft
             var resHue = 0;
             var num = 0;
 
-            if (CheckSkills(from, typeRes, craftSystem, ref quality, out var allRequiredSkills))
+            Span<SkillName> statSkills = stackalloc SkillName[Skills.Count];
+            if (CheckSkills(
+                    from, typeRes, craftSystem, ref quality, out var allRequiredSkills, true, statSkills,
+                    out var statSkillCount))
             {
                 var consumeType = UseAllRes ? ConsumeType.Half : ConsumeType.All;
 
@@ -1862,6 +1903,7 @@ namespace Server.Engines.Craft
                     }
 
                     from.AddToBackpack(item);
+                    GainCompletedCraftStats(from, statSkills[..statSkillCount]);
 
                     if (from is PlayerMobile crafter)
                     {

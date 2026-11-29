@@ -41,7 +41,18 @@ public static class SkillCheck
     }
 
     public static bool Mobile_SkillCheckLocation(Mobile from, SkillName skillName, double minSkill, double maxSkill)
+        => CheckLocation(from, skillName, minSkill, maxSkill, false, out _);
+
+    // Crafting has a separate success roll. The caller awards the pending stat only after delivering the result.
+    internal static bool CheckSkillForAction(
+        Mobile from, SkillName skillName, double minSkill, double maxSkill, out Skill statSkill
+    ) => CheckLocation(from, skillName, minSkill, maxSkill, true, out statSkill);
+
+    private static bool CheckLocation(
+        Mobile from, SkillName skillName, double minSkill, double maxSkill, bool deferStats, out Skill statSkill
+    )
     {
+        statSkill = null;
         var skill = from.Skills[skillName];
 
         if (skill == null)
@@ -49,30 +60,35 @@ public static class SkillCheck
             return false;
         }
 
-        var success = CheckLocation(from, skill, minSkill, maxSkill);
+        var value = skill.Value;
+        if (value < minSkill)
+        {
+            SkillEvents.InvokeSkillUsed(from, skill, false);
+            return false;
+        }
+
+        var chance = value >= maxSkill || minSkill >= maxSkill ? 1.0 : (value - minSkill) / (maxSkill - minSkill);
+        var success = ResolveSkillCheck(from, skill, GetSkillLocation(from), chance, out var eligibleForStats);
+        if (eligibleForStats)
+        {
+            if (deferStats)
+            {
+                statSkill = skill;
+            }
+            else if (success)
+            {
+                GainCompletedActionStat(from, skill);
+            }
+        }
+
         SkillEvents.InvokeSkillUsed(from, skill, success);
         return success;
     }
 
-    private static bool CheckLocation(Mobile from, Skill skill, double minSkill, double maxSkill)
+    private static Point2D GetSkillLocation(Mobile from)
     {
-        var value = skill.Value;
-
-        if (value < minSkill)
-        {
-            return false; // Too difficult
-        }
-
-        if (value >= maxSkill || minSkill >= maxSkill)
-        {
-            return true; // No challenge
-        }
-
-        var chance = (value - minSkill) / (maxSkill - minSkill);
-
-        var size = AntiMacroSystem.Settings.LocationSize;
-        var loc = new Point2D(from.Location.X / size, from.Location.Y / size);
-        return CheckSkill(from, skill, loc, chance);
+        var size = AntiMacroSystem.Settings?.LocationSize ?? 5;
+        return new Point2D(from.Location.X / size, from.Location.Y / size);
     }
 
     public static bool Mobile_SkillCheckDirectLocation(Mobile from, SkillName skillName, double chance)
@@ -84,47 +100,60 @@ public static class SkillCheck
             return false;
         }
 
-        var success = CheckDirectLocation(from, skill, chance);
+        var success = CheckSkill(from, skill, GetSkillLocation(from), chance);
         SkillEvents.InvokeSkillUsed(from, skill, success);
         return success;
     }
 
-    private static bool CheckDirectLocation(Mobile from, Skill skill, double chance)
-    {
-        if (chance < 0.0)
-        {
-            return false; // Too difficult
-        }
-
-        if (chance >= 1.0)
-        {
-            return true; // No challenge
-        }
-
-        var size = AntiMacroSystem.Settings.LocationSize;
-        var loc = new Point2D(from.Location.X / size, from.Location.Y / size);
-        return CheckSkill(from, skill, loc, chance);
-    }
-
     public static bool CheckSkill(Mobile from, Skill skill, object amObj, double chance)
     {
-        if (from.Skills.Cap == 0)
+        var success = ResolveSkillCheck(from, skill, amObj, chance, out var eligibleForStats);
+        if (success && eligibleForStats)
+        {
+            GainCompletedActionStat(from, skill);
+        }
+
+        return success;
+    }
+
+    private static bool ResolveSkillCheck(Mobile from, Skill skill, object amObj, double chance, out bool eligibleForStats)
+    {
+        eligibleForStats = false;
+        var guaranteed = chance >= 1.0;
+        var solo = SoloProgression.AppliesTo(from);
+        if (chance < 0)
         {
             return false;
         }
 
-        var success = chance >= Utility.RandomDouble();
+        if (guaranteed && !solo)
+        {
+            return true;
+        }
+
+        if (from.Skills.Cap == 0)
+        {
+            return guaranteed;
+        }
+
+        var success = guaranteed || chance >= Utility.RandomDouble();
 
         var region = from.Region;
         if (from.Alive && region.AllowGain(from, skill, amObj))
         {
-            if (skill.Base < 10.0) // Gain regardless of the AllowGain check
+            var beginner = skill.Base < 10.0;
+            // Beginner skill gains keep their bypass. Completed-action stat gains still honor anti-macro rules.
+            var checkAllowance = solo || !beginner;
+            var allowed = checkAllowance && AllowGain(from, skill, amObj);
+            eligibleForStats = solo && allowed;
+
+            if (!guaranteed && beginner)
             {
-                Gain(from, skill);
+                Gain(from, skill, !solo);
             }
-            else if (AllowGain(from, skill, amObj))
+            else if (!guaranteed && allowed)
             {
-                var gc = SoloProgression.AppliesTo(from)
+                var gc = solo
                     ? 1.0
                     : (double)(from.Skills.Cap - from.Skills.Total) / from.Skills.Cap;
                 gc += (skill.Cap - skill.Base) / skill.Cap;
@@ -147,12 +176,12 @@ public static class SkillCheck
 
                 if (gc >= Utility.RandomDouble())
                 {
-                    Gain(from, skill);
+                    Gain(from, skill, !solo);
                 }
             }
 
             // Gain one stat per 10 minutes, regardless of whether you gain in the skill
-            if (!_usePub45StatGain && success)
+            if (!solo && !_usePub45StatGain && success)
             {
                 LegacyGain(from, skill.Info);
             }
@@ -187,13 +216,7 @@ public static class SkillCheck
             return false; // Too difficult
         }
 
-        if (value >= maxSkill || minSkill >= maxSkill)
-        {
-            return true; // No challenge
-        }
-
-        var chance = (value - minSkill) / (maxSkill - minSkill);
-
+        var chance = value >= maxSkill || minSkill >= maxSkill ? 1.0 : (value - minSkill) / (maxSkill - minSkill);
         return CheckSkill(from, skill, target, chance);
     }
 
@@ -206,24 +229,9 @@ public static class SkillCheck
             return false;
         }
 
-        var success = CheckDirectTarget(from, skill, target, chance);
+        var success = CheckSkill(from, skill, target, chance);
         SkillEvents.InvokeSkillUsed(from, skill, success);
         return success;
-    }
-
-    private static bool CheckDirectTarget(Mobile from, Skill skill, object target, double chance)
-    {
-        if (chance < 0.0)
-        {
-            return false; // Too difficult
-        }
-
-        if (chance >= 1.0)
-        {
-            return true; // No challenge
-        }
-
-        return CheckSkill(from, skill, target, chance);
     }
 
     private static bool AllowGain(Mobile from, Skill skill, object obj)
@@ -233,10 +241,13 @@ public static class SkillCheck
             return false;
         }
 
-        return from is not PlayerMobile mobile || AntiMacroSystem.AntiMacroCheck(mobile, skill, obj);
+        return from is not PlayerMobile mobile || AntiMacroSystem.Settings is not { Enabled: true } ||
+               AntiMacroSystem.AntiMacroCheck(mobile, skill, obj);
     }
 
-    public static void Gain(Mobile from, Skill skill)
+    public static void Gain(Mobile from, Skill skill) => Gain(from, skill, true);
+
+    private static void Gain(Mobile from, Skill skill, bool includeStats)
     {
         if (from is BaseCreature { IsDeadPet: true })
         {
@@ -287,7 +298,7 @@ public static class SkillCheck
             }
         }
 
-        if (_usePub45StatGain && skill.Lock == SkillLock.Up)
+        if (includeStats && _usePub45StatGain && skill.Lock == SkillLock.Up)
         {
             var info = skill.Info;
 
@@ -313,6 +324,27 @@ public static class SkillCheck
                 GainStat(from, statToGain);
             }
         }
+    }
+
+    internal static void GainCompletedActionStat(Mobile from, Skill skill)
+    {
+        if (skill == null || !from.Alive || skill.Lock != SkillLock.Up)
+        {
+            return;
+        }
+
+        var info = skill.Info;
+        var primary = CanRaise(from, info.PrimaryStat);
+        var secondary = CanRaise(from, info.SecondaryStat);
+        if (!(primary || secondary) || 0.05 * _statGainChanceMultiplier <= Utility.RandomDouble())
+        {
+            return;
+        }
+
+        var stat = primary && (!secondary || _primaryStatGainChance > Utility.RandomDouble())
+            ? info.PrimaryStat
+            : info.SecondaryStat;
+        GainStat(from, stat);
     }
 
     public static void LegacyGain(Mobile from, SkillInfo info)

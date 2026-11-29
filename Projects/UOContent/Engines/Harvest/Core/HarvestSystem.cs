@@ -1,6 +1,7 @@
 using System;
 using Server.Engines.Atlas;
 using Server.Items;
+using Server.Misc;
 using Server.Mobiles;
 using Server.Targeting;
 
@@ -146,8 +147,11 @@ namespace Server.Engines.Harvest
 
             Type type = null;
             var delivered = false;
+            Skill statSkill = null;
 
-            if (skillBase >= resource.ReqSkill && from.CheckSkill(def.Skill, resource.MinSkill, resource.MaxSkill))
+            if (skillBase >= resource.ReqSkill && (SoloProgression.AppliesTo(from)
+                    ? SkillCheck.CheckSkillForAction(from, def.Skill, resource.MinSkill, resource.MaxSkill, out statSkill)
+                    : from.CheckSkill(def.Skill, resource.MinSkill, resource.MaxSkill)))
             {
                 type = GetResourceType(from, tool, def, map, loc, resource);
 
@@ -202,6 +206,7 @@ namespace Server.Engines.Harvest
                         if (Give(from, item, def.PlaceAtFeetIfFull))
                         {
                             delivered = true;
+                            SkillCheck.GainCompletedActionStat(from, statSkill);
                             SendSuccessTo(from, item, resource);
 
                             // Fallbacks and tools that upgrade the yield do not identify the vein itself.
