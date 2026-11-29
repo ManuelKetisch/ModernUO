@@ -331,7 +331,11 @@ namespace Server.Mobiles
 
         public List<Mobile> PermaFlags { get; private set; }
 
-        public override int Luck => AosAttributes.GetValue(this, AosAttribute.Luck);
+        public override int Luck => AosAttributes.GetValue(this, AosAttribute.Luck) +
+                                    (HasFortuneTonic ? FortuneTonic.LuckBonus : 0);
+
+        internal bool HasFortuneTonic =>
+            GetBuff(BuffIcon.PotionGloriousFortune) is { RemainingDuration.Ticks: > 0 };
 
         public BOBFilter BOBFilter { get; private set; }
 
@@ -4341,7 +4345,7 @@ namespace Server.Mobiles
 
         public void SendAddBuffPacket(BuffInfo buffInfo)
         {
-            if (buffInfo == null || NetState?.BuffIcon != true)
+            if (!BuffInfo.Enabled || buffInfo == null || NetState?.BuffIcon != true)
             {
                 return;
             }
@@ -4436,7 +4440,7 @@ namespace Server.Mobiles
 
         public void AddBuff(BuffInfo b)
         {
-            if (!BuffInfo.Enabled || b == null)
+            if (b == null || (!BuffInfo.Enabled && b.ID != BuffIcon.PotionGloriousFortune))
             {
                 return;
             }
@@ -4453,11 +4457,15 @@ namespace Server.Mobiles
             }
 
             SendAddBuffPacket(b);
+            if (b.ID == BuffIcon.PotionGloriousFortune)
+            {
+                NetState?.SendMobileStatus(this);
+            }
         }
 
         internal void RestorePersistedBuff(BuffInfo b, TimeSpan remaining)
         {
-            if (!BuffInfo.Enabled || b == null || remaining <= TimeSpan.Zero)
+            if (b == null || remaining <= TimeSpan.Zero || (!BuffInfo.Enabled && b.ID != BuffIcon.PotionGloriousFortune))
             {
                 return;
             }
@@ -4519,9 +4527,14 @@ namespace Server.Mobiles
 
             buffInfo.StopTimer();
 
-            if (NetState?.BuffIcon == true)
+            if (BuffInfo.Enabled && NetState?.BuffIcon == true)
             {
                 NetState.SendRemoveBuffPacket(Serial, b);
+            }
+
+            if (b == BuffIcon.PotionGloriousFortune)
+            {
+                NetState?.SendMobileStatus(this);
             }
 
             if (m_BuffTable.Count <= 0)

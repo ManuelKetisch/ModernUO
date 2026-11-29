@@ -36,7 +36,8 @@ public enum PotionEffect
     Invisibility,
     Parasitic,
     Darkglow,
-    FlintsPungentBrew
+    FlintsPungentBrew,
+    FortuneTonic
 }
 
 [SerializationGenerator(2, false)]

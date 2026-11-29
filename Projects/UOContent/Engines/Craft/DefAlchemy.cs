@@ -316,5 +316,15 @@ public class DefAlchemy : CraftSystem
             AddRes(index, typeof(Bottle), 1044529, 1, 500315);
             SetNeededExpansion(index, Expansion.SE);
         }
+
+        if (Core.AOS)
+        {
+            var fortune = AddCraft(
+                typeof(FortuneTonic), "Fortune", "Fortune Tonic", 70.0, 120.0,
+                typeof(MandrakeRoot), 1044357, 5, 1044365
+            );
+            AddRes(fortune, typeof(Nightshade), 1044358, 3, 1044366);
+            AddRes(fortune, typeof(Bottle), 1044529, 1, 500315);
+        }
     }
 }

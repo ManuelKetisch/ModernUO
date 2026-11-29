@@ -196,6 +196,45 @@ public class PlayerBuffPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void FortuneTonicAddsLuckOnceAndKeepsItsRemainingTimeAcrossRestart()
+    {
+        using var scope = new TimerWheelScope();
+        using var ns = CreateConnectedNetState();
+        var player = CreatePlayer(netState: ns);
+        var tonic = _harness.TrackItem(new FortuneTonic { Amount = 2 });
+        tonic.MoveToWorld(player.Location, player.Map);
+        var baseLuck = player.Luck;
+
+        tonic.OnDoubleClick(player);
+        Assert.Equal(baseLuck + FortuneTonic.LuckBonus, player.Luck);
+        Assert.Equal(1, tonic.Amount);
+        tonic.OnDoubleClick(player);
+        Assert.Equal(1, tonic.Amount);
+
+        TimerWheelScope.Advance(TimeSpan.FromMinutes(5));
+        var remaining = player.GetBuff(BuffIcon.PotionGloriousFortune).RemainingDuration;
+        Assert.Equal(TimeSpan.FromMinutes(40), remaining);
+        player.NetState = null;
+
+        var writer = new BufferWriter(true);
+        PlayerBuffPersistence.SerializeState(writer);
+        player.RemoveBuff(BuffIcon.PotionGloriousFortune);
+        Assert.Equal(baseLuck, player.Luck);
+        TimerWheelScope.Advance(TimeSpan.FromHours(1));
+
+        var reader = new BufferReader(writer.Buffer.AsSpan(0, (int)writer.Position).ToArray());
+        PlayerBuffPersistence.DeserializeState(reader);
+        Assert.Equal(remaining, player.GetBuff(BuffIcon.PotionGloriousFortune).RemainingDuration);
+        Assert.Equal(baseLuck + FortuneTonic.LuckBonus, player.Luck);
+
+        using var nextSession = CreateConnectedNetState();
+        player.NetState = nextSession;
+        TimerWheelScope.Advance(remaining);
+        Assert.Equal(baseLuck, player.Luck);
+        player.NetState = null;
+    }
+
+    [Fact]
     public void SaveAndRestartRoundTripRestoresPersistedBuffsPausedWithoutGhostTransientIcons()
     {
         using var scope = new TimerWheelScope();
