@@ -86,7 +86,7 @@ public sealed class AtlasDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public void SuccessfulFallbackCreatesAMarkerAndThePrimaryVeinTakesPrecedence()
+    public void BelowSkillIronHarvestHintsAtUnknownMetalAndFindingThePrimaryRevealsIt()
     {
         var player = _world.NewPlayer();
         player.Skills.Mining.Base = 60;
@@ -123,7 +123,7 @@ public sealed class AtlasDiscoveryTests : IDisposable
             ore.FinishHarvesting(player, tool, definition, target, tool);
             Assert.NotNull(player.Backpack.FindItemByType<IronOre>());
             var fallbackMarker = Assert.Single(AtlasDiscoveries.GetMarkers(player));
-            Assert.Equal("Iron ore (harvested)", fallbackMarker.Label);
+            Assert.Equal("Iron ore (unidentified metal)", fallbackMarker.Label);
 
             player.Skills.Mining.Base = 100;
             ore.FinishHarvesting(player, tool, definition, target, tool);
@@ -140,8 +140,10 @@ public sealed class AtlasDiscoveryTests : IDisposable
         }
     }
 
-    [Fact]
-    public void HarvestedMarkerAndLegacyConfirmedMarkerRoundTrip()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void HarvestedUnknownAndLegacyConfirmedMarkersRoundTrip(int legacyVersion)
     {
         var player = _world.NewPlayer();
         var definition = Mining.System.OreAndStone;
@@ -151,7 +153,7 @@ public sealed class AtlasDiscoveryTests : IDisposable
         try
         {
             var legacy = new BufferWriter(true);
-            legacy.WriteEncodedInt(0);
+            legacy.WriteEncodedInt(legacyVersion);
             legacy.WriteEncodedInt(1);
             legacy.Write(player.Serial);
             legacy.WriteEncodedInt(1);
@@ -159,6 +161,10 @@ public sealed class AtlasDiscoveryTests : IDisposable
             legacy.Write(point.X);
             legacy.Write(point.Y);
             legacy.Write((ushort)CraftResource.Gold);
+            if (legacyVersion == 1)
+            {
+                legacy.Write(true);
+            }
             persistence.Deserialize(new BufferReader(legacy.Buffer.AsSpan(0, (int)legacy.Position).ToArray()));
 
             AtlasDiscoveries.Record(player, definition, Map.Trammel, new Point3D(801, 901, 0), typeof(IronOre), false);
@@ -166,6 +172,8 @@ public sealed class AtlasDiscoveryTests : IDisposable
             Assert.Equal(expectedConfirmed, Assert.Single(AtlasDiscoveries.GetMarkers(player)));
 
             AtlasDiscoveries.Record(player, definition, Map.Trammel, new Point3D(820, 901, 0), typeof(DullCopperOre), false);
+            AtlasDiscoveries.Record(player, definition, Map.Trammel, new Point3D(836, 901, 0), typeof(IronOre), false, true);
+            AtlasDiscoveries.Record(player, definition, Map.Trammel, new Point3D(837, 901, 0), typeof(IronOre), false);
             var saved = new BufferWriter(true);
             persistence.Serialize(saved);
             AtlasDiscoveries.OnPlayerDeleted(player);
@@ -173,9 +181,11 @@ public sealed class AtlasDiscoveryTests : IDisposable
 
             var expectedHarvested = new AtlasMarker(new AtlasPoint(AtlasLayer.Ore, 1, 820, 901), "Dull Copper ore (harvested)");
             var markers = AtlasDiscoveries.GetMarkers(player).ToArray();
-            Assert.Equal(2, markers.Length);
+            Assert.Equal(3, markers.Length);
             Assert.Contains(expectedConfirmed, markers);
             Assert.Contains(expectedHarvested, markers);
+            Assert.Contains(new AtlasMarker(new AtlasPoint(AtlasLayer.Ore, 1, 836, 901),
+                "Iron ore (unidentified metal)"), markers);
         }
         finally
         {

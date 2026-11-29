@@ -212,8 +212,13 @@ namespace Server.Engines.Harvest
                             if (def.Skill is SkillName.Mining or SkillName.Lumberjacking && from is PlayerMobile player)
                             {
                                 // A fallback or tool-modified vein is evidence of a harvest at this bank.
-                                var confirmed = vein == bank.DefaultVein && resource == vein.PrimaryResource;
-                                AtlasDiscoveries.Record(player, def, map, loc, resource.Types[0], confirmed);
+                                var naturalVein = vein == bank.DefaultVein;
+                                var confirmed = naturalVein && resource == primary;
+                                var unidentifiedMetal = naturalVein && !confirmed && def.Skill == SkillName.Mining &&
+                                                        type == typeof(IronOre) && skillBase < primary.ReqSkill;
+                                AtlasDiscoveries.Record(
+                                    player, def, map, loc, resource.Types[0], confirmed, unidentifiedMetal
+                                );
                             }
                         }
                         else

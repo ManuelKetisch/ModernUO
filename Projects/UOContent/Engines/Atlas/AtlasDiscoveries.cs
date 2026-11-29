@@ -10,10 +10,17 @@ namespace Server.Engines.Atlas;
 
 public sealed class AtlasDiscoveries : GenericPersistence
 {
-    private const int SaveVersion = 1;
+    private const int SaveVersion = 2;
     private static readonly Dictionary<Serial, Dictionary<AtlasPoint, Discovery>> _byCharacter = new();
 
-    private readonly record struct Discovery(AtlasPoint Point, CraftResource Resource, bool Confirmed)
+    private enum DiscoveryKind : byte
+    {
+        Harvested,
+        UnidentifiedMetal,
+        Confirmed
+    }
+
+    private readonly record struct Discovery(AtlasPoint Point, CraftResource Resource, DiscoveryKind Kind)
     {
         public AtlasMarker Marker
         {
@@ -24,7 +31,13 @@ public sealed class AtlasDiscoveries : GenericPersistence
                     ? $"{name} ore"
                     : Resource == CraftResource.RegularWood ? "Wood" : $"{name} logs";
 
-                return new AtlasMarker(Point, Confirmed ? label : $"{label} (harvested)");
+                var description = Kind switch
+                {
+                    DiscoveryKind.Confirmed => label,
+                    DiscoveryKind.UnidentifiedMetal => $"{label} (unidentified metal)",
+                    _ => $"{label} (harvested)"
+                };
+                return new AtlasMarker(Point, description);
             }
         }
     }
@@ -40,7 +53,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
 
     internal static void Record(
         PlayerMobile player, HarvestDefinition definition, Map map, Point3D target, Type resourceType,
-        bool confirmed = true
+        bool confirmed = true, bool unidentifiedMetal = false
     )
     {
         var layer = definition.Skill switch
@@ -72,10 +85,11 @@ public sealed class AtlasDiscoveries : GenericPersistence
             _byCharacter[player.Serial] = discoveries = new Dictionary<AtlasPoint, Discovery>();
         }
 
+        var discoveryKind = confirmed ? DiscoveryKind.Confirmed :
+            unidentifiedMetal ? DiscoveryKind.UnidentifiedMetal : DiscoveryKind.Harvested;
         if (discoveries.TryGetValue(bank, out var previous))
         {
-            if (previous.Confirmed && !confirmed ||
-                previous.Resource == resource && previous.Confirmed == confirmed)
+            if (previous.Kind > discoveryKind || (previous.Resource == resource && previous.Kind == discoveryKind))
             {
                 return;
             }
@@ -84,9 +98,13 @@ public sealed class AtlasDiscoveries : GenericPersistence
             point = previous.Point;
         }
 
-        var discovery = new Discovery(point, resource, confirmed);
+        var discovery = new Discovery(point, resource, discoveryKind);
         discoveries[bank] = discovery;
         AtlasMarkers.Send(player.NetState, discovery.Marker);
+        if (discoveryKind == DiscoveryKind.UnidentifiedMetal)
+        {
+            player.SendMessage("You notice an unfamiliar metal in this vein. Return when your Mining skill is higher.");
+        }
     }
 
     internal static IEnumerable<AtlasMarker> GetMarkers(PlayerMobile player)
@@ -114,7 +132,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
                 writer.Write(discovery.Point.X);
                 writer.Write(discovery.Point.Y);
                 writer.Write((ushort)discovery.Resource);
-                writer.Write(discovery.Confirmed);
+                writer.Write((byte)discovery.Kind);
             }
         }
     }
@@ -139,8 +157,13 @@ public sealed class AtlasDiscoveries : GenericPersistence
                 var bank = AtlasPoint.Read(reader);
                 var target = bank with { X = reader.ReadUShort(), Y = reader.ReadUShort() };
                 var resource = (CraftResource)reader.ReadUShort();
-                var confirmed = version == 0 || reader.ReadBool();
-                discoveries[bank] = new Discovery(target, resource, confirmed);
+                var kind = version switch
+                {
+                    0 => DiscoveryKind.Confirmed,
+                    1 => reader.ReadBool() ? DiscoveryKind.Confirmed : DiscoveryKind.Harvested,
+                    _ => (DiscoveryKind)reader.ReadByte()
+                };
+                discoveries[bank] = new Discovery(target, resource, kind);
             }
 
             if (World.FindMobile(serial) is PlayerMobile { Deleted: false })
