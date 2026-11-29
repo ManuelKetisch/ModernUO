@@ -42,21 +42,21 @@ public class SoloProgressionTests : IDisposable
     }
 
     [Fact]
-    public void AllStatsCanReach125AndTheTopScrollUnlocks150Each()
+    public void AllStatsCanReach225AndTheTopScrollUnlocks250Each()
     {
         var player = _world.NewPlayer();
         player.Player = true;
         player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
         SoloProgression.Apply(player);
-        Assert.Equal(375, player.StatCap);
+        Assert.Equal(675, player.StatCap);
 
-        player.RawStr = player.RawDex = player.RawInt = 124;
+        player.RawStr = player.RawDex = player.RawInt = 224;
         foreach (var stat in new[] { Stat.Str, Stat.Dex, Stat.Int })
         {
             SkillCheck.IncreaseStat(player, stat, true);
             Assert.False(SkillCheck.CanRaise(player, stat));
         }
-        Assert.Equal(375, player.RawStatTotal);
+        Assert.Equal(675, player.RawStatTotal);
 
         var pack = _world.TrackItem(new Backpack());
         player.AddItem(pack);
@@ -65,23 +65,23 @@ public class SoloProgressionTests : IDisposable
         Assert.True(scroll.CanUse(player));
         scroll.Use(player);
         Assert.True(scroll.Deleted);
-        Assert.Equal(450, player.StatCap);
-        Assert.Equal(375, player.RawStatTotal);
+        Assert.Equal(750, player.StatCap);
+        Assert.Equal(675, player.RawStatTotal);
 
-        player.RawStr = player.RawDex = player.RawInt = 149;
+        player.RawStr = player.RawDex = player.RawInt = 249;
         foreach (var stat in new[] { Stat.Str, Stat.Dex, Stat.Int })
         {
             Assert.True(SkillCheck.CanRaise(player, stat));
             SkillCheck.IncreaseStat(player, stat, true);
             Assert.False(SkillCheck.CanRaise(player, stat));
         }
-        Assert.Equal(450, player.RawStatTotal);
+        Assert.Equal(750, player.RawStatTotal);
 
         var weaker = _world.TrackItem(new StatCapScroll(245));
         pack.DropItem(weaker);
         weaker.Use(player);
         Assert.False(weaker.Deleted);
-        Assert.Equal(450, player.StatCap);
+        Assert.Equal(750, player.StatCap);
     }
 
     [Theory]
@@ -117,6 +117,30 @@ public class SoloProgressionTests : IDisposable
     }
 
     [Fact]
+    public void GatheringRaisesStrengthPast150UntilTheSoloCap()
+    {
+        using var random = new PredictableRandom(0);
+        var player = _world.NewPlayer();
+        player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
+        player.StatCap = 675;
+        player.RawStr = 150;
+        player.StrLock = StatLockType.Up;
+        player.DexLock = StatLockType.Locked;
+        var mining = player.Skills.Mining;
+        mining.Base = 100;
+
+        Assert.True(SkillCheck.CheckSkillForAction(player, SkillName.Mining, 0, 100, out var pending));
+        SkillCheck.GainCompletedActionStat(player, pending);
+        Assert.Equal(151, player.RawStr);
+        Assert.Equal(100.0, mining.Base);
+
+        player.LastStrGain = DateTime.MinValue;
+        player.RawStr = 225;
+        SkillCheck.GainCompletedActionStat(player, pending);
+        Assert.Equal(225, player.RawStr);
+    }
+
+    [Fact]
     public void FailedActionDoesNotGainStatsEvenWhenTheStatRollWouldPass()
     {
         var saved = ServerConfiguration.GetSetting("stats.gainChanceMultiplier", 1.0);
@@ -145,11 +169,11 @@ public class SoloProgressionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(225, false, 375)]
-    [InlineData(245, false, 435)]
-    [InlineData(250, true, 435)]
-    [InlineData(255, true, 450)]
-    [InlineData(435, true, 435)]
+    [InlineData(225, false, 675)]
+    [InlineData(245, false, 735)]
+    [InlineData(250, true, 735)]
+    [InlineData(255, true, 750)]
+    [InlineData(735, true, 735)]
     public void ExistingStatScrollTierSurvivesRepeatedLogins(int original, bool veteran, int expected)
     {
         var player = _world.NewPlayer();
@@ -190,7 +214,7 @@ public class SoloProgressionTests : IDisposable
         player.Player = true;
         player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
         Assert.Equal(69600, player.SkillsCap);
-        Assert.Equal(375, player.StatCap);
+        Assert.Equal(675, player.StatCap);
         var pack = _world.TrackItem(new Backpack());
         player.AddItem(pack);
 

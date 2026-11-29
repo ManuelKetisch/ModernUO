@@ -90,6 +90,38 @@ public sealed class BritanniaRewardsTests : IDisposable
     }
 
     [Fact]
+    public void IndividualStatDeedUsesTheSoloCeilingAndCannotBeSpentAt250()
+    {
+        var previous = ServerConfiguration.GetSetting("progression.soloEnabled", false);
+        try
+        {
+            ServerConfiguration.SetSetting("progression.soloEnabled", true);
+            SoloProgression.Configure();
+            var player = CreatePlayer();
+            player.Account = new TestAccount("solo_stat_deed_test");
+            player.StatCap = 675;
+            var first = _world.TrackItem(new IndividualStatCapDeed());
+            player.Backpack.DropItem(first);
+
+            Assert.True(first.TryApply(player, Stat.Str));
+            Assert.Equal(230, BritanniaEconomyState.GetIndividualStatCap(player, Stat.Str));
+            Assert.Equal(225, BritanniaEconomyState.GetIndividualStatCap(player, Stat.Dex));
+
+            player.StatCap = 750;
+            var spare = _world.TrackItem(new IndividualStatCapDeed());
+            player.Backpack.DropItem(spare);
+            Assert.False(spare.TryApply(player, Stat.Str));
+            Assert.False(spare.Deleted);
+            Assert.Equal(250, BritanniaEconomyState.GetIndividualStatCap(player, Stat.Str));
+        }
+        finally
+        {
+            ServerConfiguration.SetSetting("progression.soloEnabled", previous);
+            SoloProgression.Configure();
+        }
+    }
+
+    [Fact]
     public void CharacterProgressionDeedsApplyEconomyCapsSkillBall120PsAndStorageUpgrades()
     {
         var player = CreatePlayer();

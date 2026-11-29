@@ -391,9 +391,7 @@ public static class SkillCheck
     {
         if (from is PlayerMobile player)
         {
-            var baseMax = SoloProgression.Enabled ? SoloProgression.GetStatLimit(player) : _statMax;
-            var bonus = BritanniaEconomyState.GetBonusIndividualStatCap(player, stat);
-            return Math.Min(BritanniaEconomyState.MaxIndividualStatCap, baseMax + bonus);
+            return BritanniaEconomyState.GetIndividualStatCap(player, stat, _statMax);
         }
 
         return _statMax;

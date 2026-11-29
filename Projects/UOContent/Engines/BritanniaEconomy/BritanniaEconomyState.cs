@@ -48,12 +48,23 @@ public static class BritanniaEconomyState
         _            => 0
     };
 
-    public static int GetIndividualStatCap(PlayerMobile player, Stat stat) =>
-        Math.Min(MaxIndividualStatCap, BaseIndividualStatCap + GetBonusIndividualStatCap(player, stat));
+    public static int IndividualStatCeiling => SoloProgression.Enabled ? SoloProgression.MaxStat : MaxIndividualStatCap;
+
+    public static int GetIndividualStatCap(PlayerMobile player, Stat stat, int standardCap = BaseIndividualStatCap)
+    {
+        var baseCap = SoloProgression.AppliesTo(player) ? SoloProgression.GetStatLimit(player) : standardCap;
+        return Math.Min(IndividualStatCeiling, baseCap + GetBonusIndividualStatCap(player, stat));
+    }
 
     public static bool TryAddBonusIndividualStatCap(PlayerMobile player, Stat stat, int delta = 5)
     {
         if (delta <= 0 || player is not { Deleted: false })
+        {
+            return false;
+        }
+
+        var room = IndividualStatCeiling - Server.Misc.SkillCheck.GetStatMax(player, stat);
+        if (room <= 0)
         {
             return false;
         }
@@ -77,7 +88,7 @@ public static class BritanniaEconomyState
             return false;
         }
 
-        var updated = Math.Min(MaxBonusIndividualStatCap, current + delta);
+        var updated = Math.Min(MaxBonusIndividualStatCap, current + Math.Min(delta, room));
         switch (stat)
         {
             case Stat.Str:

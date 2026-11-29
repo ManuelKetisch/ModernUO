@@ -177,7 +177,7 @@ public sealed partial class IndividualStatCapDeed : Item
     public override void GetProperties(IPropertyList list)
     {
         base.GetProperties(list);
-        list.Add(1060658, $"{"Stat Cap Limit"}\t{BritanniaEconomyState.MaxIndividualStatCap}");
+        list.Add(1060658, $"{"Stat Cap Limit"}\t{BritanniaEconomyState.IndividualStatCeiling}");
     }
 
     public override void OnDoubleClick(Mobile from)
@@ -206,11 +206,11 @@ public sealed partial class IndividualStatCapDeed : Item
 
         if (!BritanniaEconomyState.TryAddBonusIndividualStatCap(player, stat, 5))
         {
-            player.SendMessage($"Your {stat} cap is already at the maximum of {BritanniaEconomyState.MaxIndividualStatCap}.");
+            player.SendMessage($"A deed cannot raise your {stat} cap further.");
             return false;
         }
 
-        var newCap = BritanniaEconomyState.GetIndividualStatCap(player, stat);
+        var newCap = Server.Misc.SkillCheck.GetStatMax(player, stat);
         player.PlaySound(0x243);
         player.FixedParticles(0x375A, 10, 15, 5018, 0x59, 0, EffectLayer.Waist);
         player.SendMessage($"Your maximum {stat} cap increased to {newCap}.");
@@ -249,18 +249,19 @@ public sealed partial class IndividualStatCapDeed : Item
             builder.AddImageTiled(12, 12, 316, 32, 0xA40);
             builder.AddLabel(22, 18, 0x44, "+5 Individual Stat Cap Deed");
 
-            var strCap = BritanniaEconomyState.GetIndividualStatCap(_player, Stat.Str);
-            var dexCap = BritanniaEconomyState.GetIndividualStatCap(_player, Stat.Dex);
-            var intCap = BritanniaEconomyState.GetIndividualStatCap(_player, Stat.Int);
+            var strCap = Server.Misc.SkillCheck.GetStatMax(_player, Stat.Str);
+            var dexCap = Server.Misc.SkillCheck.GetStatMax(_player, Stat.Dex);
+            var intCap = Server.Misc.SkillCheck.GetStatMax(_player, Stat.Int);
+            var ceiling = BritanniaEconomyState.IndividualStatCeiling;
 
             builder.AddButton(24, 62, 0xFA5, 0xFA7, 1);
-            builder.AddLabel(60, 62, TextHue, $"Strength Cap (+5)  [{strCap}/{BritanniaEconomyState.MaxIndividualStatCap}]");
+            builder.AddLabel(60, 62, TextHue, $"Strength Cap (+5)  [{strCap}/{ceiling}]");
 
             builder.AddButton(24, 102, 0xFA5, 0xFA7, 2);
-            builder.AddLabel(60, 102, TextHue, $"Dexterity Cap (+5)  [{dexCap}/{BritanniaEconomyState.MaxIndividualStatCap}]");
+            builder.AddLabel(60, 102, TextHue, $"Dexterity Cap (+5)  [{dexCap}/{ceiling}]");
 
             builder.AddButton(24, 142, 0xFA5, 0xFA7, 3);
-            builder.AddLabel(60, 142, TextHue, $"Intelligence Cap (+5)  [{intCap}/{BritanniaEconomyState.MaxIndividualStatCap}]");
+            builder.AddLabel(60, 142, TextHue, $"Intelligence Cap (+5)  [{intCap}/{ceiling}]");
         }
 
         public override void OnResponse(NetState sender, in RelayInfo info)
