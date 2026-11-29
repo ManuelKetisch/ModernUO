@@ -16,7 +16,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
     private enum DiscoveryKind : byte
     {
         Harvested,
-        UnidentifiedMetal,
+        Unidentified,
         Confirmed
     }
 
@@ -27,14 +27,15 @@ public sealed class AtlasDiscoveries : GenericPersistence
             get
             {
                 var name = CraftResources.GetName(Resource);
-                var label = Point.Layer == AtlasLayer.Ore
+                var ore = Point.Layer == AtlasLayer.Ore;
+                var label = ore
                     ? $"{name} ore"
                     : Resource == CraftResource.RegularWood ? "Wood" : $"{name} logs";
 
                 var description = Kind switch
                 {
                     DiscoveryKind.Confirmed => label,
-                    DiscoveryKind.UnidentifiedMetal => $"{label} (unidentified metal)",
+                    DiscoveryKind.Unidentified => ore ? $"{label} (unidentified metal)" : $"{label} (unidentified wood)",
                     _ => $"{label} (harvested)"
                 };
                 return new AtlasMarker(Point, description);
@@ -53,7 +54,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
 
     internal static void Record(
         PlayerMobile player, HarvestDefinition definition, Map map, Point3D target, Type resourceType,
-        bool confirmed = true, bool unidentifiedMetal = false
+        bool confirmed = true, bool unidentified = false
     )
     {
         var layer = definition.Skill switch
@@ -86,7 +87,7 @@ public sealed class AtlasDiscoveries : GenericPersistence
         }
 
         var discoveryKind = confirmed ? DiscoveryKind.Confirmed :
-            unidentifiedMetal ? DiscoveryKind.UnidentifiedMetal : DiscoveryKind.Harvested;
+            unidentified ? DiscoveryKind.Unidentified : DiscoveryKind.Harvested;
         if (discoveries.TryGetValue(bank, out var previous))
         {
             if (previous.Kind > discoveryKind || (previous.Resource == resource && previous.Kind == discoveryKind))
@@ -101,9 +102,11 @@ public sealed class AtlasDiscoveries : GenericPersistence
         var discovery = new Discovery(point, resource, discoveryKind);
         discoveries[bank] = discovery;
         AtlasMarkers.Send(player.NetState, discovery.Marker);
-        if (discoveryKind == DiscoveryKind.UnidentifiedMetal)
+        if (discoveryKind == DiscoveryKind.Unidentified)
         {
-            player.SendMessage("You notice an unfamiliar metal in this vein. Return when your Mining skill is higher.");
+            player.SendMessage(kind == AtlasLayer.Ore
+                ? "You notice an unfamiliar metal in this vein. Return when your Mining skill is higher."
+                : "You notice an unfamiliar wood in this grove. Return when your Lumberjacking skill is higher.");
         }
     }
 

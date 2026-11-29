@@ -7,15 +7,22 @@ using Server.Targeting;
 
 namespace Server.Engines.Harvest;
 
-internal sealed class MiningRoute : Target
+internal sealed class HarvestRoute : Target
 {
     private const int SearchRange = 16;
     private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan WalkTimeout = TimeSpan.FromSeconds(12);
-    private static readonly Dictionary<Mobile, MiningRoute> Routes = [];
-    private static HarvestDefinition Ore => Mining.System.OreAndStone;
+    private static readonly Dictionary<Mobile, HarvestRoute> Routes = [];
+    private readonly HarvestSystem _system;
+    private readonly HarvestDefinition _definition;
+    private bool IsLumber => _system is Lumberjacking;
+    private string Name => IsLumber ? "Lumber route" : "Mining route";
+    private string Resource => IsLumber ? "wood" : "ore";
+    private static string RequiredTool(bool lumber) => lumber
+        ? "Equip a usable lumberjacking axe."
+        : "Keep a usable shovel or pickaxe in your backpack.";
 
-    private readonly PlayerMobile _miner;
+    private readonly PlayerMobile _player;
     private readonly NetState _connection;
     private readonly Map _map;
     private readonly BaseCreature _packAnimal;
@@ -38,11 +45,14 @@ internal sealed class MiningRoute : Target
     private DateTime _walkStarted;
     private bool _walkBlocked;
 
-    private MiningRoute(PlayerMobile miner) : base(Ore.MaxRange, true, TargetFlags.None)
+    private HarvestRoute(PlayerMobile player, HarvestSystem system)
+        : base(system.GetDefinition().MaxRange, true, TargetFlags.None)
     {
-        _miner = miner;
-        _map = miner.Map;
-        _connection = miner.NetState;
+        _player = player;
+        _system = system;
+        _definition = system.GetDefinition();
+        _map = player.Map;
+        _connection = player.NetState;
         _packAnimal = FindPackAnimal();
         CheckLOS = false;
         DisallowMultis = true;
@@ -50,36 +60,44 @@ internal sealed class MiningRoute : Target
 
     public static void Configure()
     {
-        CommandSystem.Register("MineRoute", AccessLevel.Player, Start);
+        CommandSystem.Register("MineRoute", AccessLevel.Player, args => Start(args, Mining.System));
+        CommandSystem.Register("LumberRoute", AccessLevel.Player, args => Start(args, Lumberjacking.System));
+        CommandSystem.Register("LumberRoutePulse", AccessLevel.Player, Pulse);
+        CommandSystem.Register("LumberRouteBlocked", AccessLevel.Player, Blocked);
+        CommandSystem.Register("StopLumberRoute", AccessLevel.Player, Stop);
         CommandSystem.Register("MineRoutePulse", AccessLevel.Player, Pulse);
         CommandSystem.Register("MineRouteBlocked", AccessLevel.Player, Blocked);
         CommandSystem.Register("StopMineRoute", AccessLevel.Player, Stop);
     }
 
-    private static void Start(CommandEventArgs args)
+    private static void Start(CommandEventArgs args, HarvestSystem system)
     {
+        var lumber = system is Lumberjacking;
+        var name = lumber ? "Lumber route" : "Mining route";
         if (args.Mobile is not PlayerMobile { Alive: true, NetState: not null, Map: not null } player ||
             player.Map == Map.Internal || !SoloProgression.Enabled)
         {
-            args.Mobile.SendMessage("Mining route stopped. Solo mode and a living character are required.");
+            args.Mobile.SendMessage($"{name} stopped. Solo mode and a living character are required.");
             return;
         }
 
         if (Routes.ContainsKey(player))
         {
-            player.SendMessage("Mining route stopped. Finish or stop the current route first.");
+            player.SendMessage($"{name} stopped. Finish or stop the current route first.");
             return;
         }
 
-        if (player.Target != null || player.Holding != null || FindTool(player) == null)
+        if (player.Target != null || player.Holding != null || FindTool(player, lumber) == null)
         {
-            player.SendMessage("Mining route stopped. Clear your target and have a shovel or pickaxe in your backpack.");
+            player.SendMessage($"{name} stopped. Clear your current target or held item. {RequiredTool(lumber)}");
             return;
         }
 
-        var route = new MiningRoute(player);
+        var route = new HarvestRoute(player, system);
         Routes.Add(player, route);
-        player.SendMessage("Mining route: select a nearby mountain or cave ore tile.");
+        player.SendMessage(lumber
+            ? "Lumber route: select a nearby tree."
+            : "Mining route: select a nearby mountain or cave ore tile.");
         player.Target = route;
         route.BeginTimeout(player, 30_000);
     }
@@ -112,13 +130,16 @@ internal sealed class MiningRoute : Target
     {
         _node = target switch
         {
-            LandTarget land when Ore.Validate(land.TileID, true) => land,
-            StaticTarget tile when Ore.Validate(tile.ItemID, false) => tile,
+            LandTarget land when _definition.Validate(land.TileID, true) => land,
+            StaticTarget tile when _definition.Validate(tile.ItemID, false) => tile,
+            Static tree when IsLumber && IsTree(tree) => tree,
             _ => null
         };
         if (_node == null)
         {
-            Finish("Choose ordinary mountain or cave ore terrain. Use Mining for a single deep ore seam.");
+            Finish(IsLumber
+                ? "Choose a tree that can be harvested."
+                : "Choose ordinary mountain or cave ore terrain. Use Mining for a single deep ore seam.");
             return;
         }
 
@@ -126,13 +147,13 @@ internal sealed class MiningRoute : Target
         _lastContact = Core.Now;
         if (PackAvailable)
         {
-            _packAnimal.ControlTarget = _miner;
+            _packAnimal.ControlTarget = _player;
             _packAnimal.ControlOrder = OrderType.Follow;
         }
 
-        _miner.SendMessage(PackAvailable
-            ? $"Mining route started with {_packAnimal.Name}."
-            : "Mining route started. No owned pack animal is nearby.");
+        _player.SendMessage(PackAvailable
+            ? $"{Name} started with {_packAnimal.Name}."
+            : $"{Name} started. No owned pack animal is nearby.");
         Timer.StartTimer(TickInterval, TickInterval, Tick, out _timer);
     }
 
@@ -140,18 +161,28 @@ internal sealed class MiningRoute : Target
     {
         if (_node == null)
         {
-            Finish("No ore tile was selected.");
+            Finish(IsLumber ? "No tree was selected." : "No ore tile was selected.");
         }
     }
 
-    private static Item FindTool(Mobile miner)
+    private static bool IsLumberAxe(Item item) =>
+        item is BaseAxe { HarvestSystem: Lumberjacking, UsesRemaining: > 0 };
+
+    private static Item FindTool(Mobile player, bool lumber)
     {
-        if (miner.Backpack == null)
+        if (lumber)
+        {
+            var rightHand = player.FindItemOnLayer(Layer.OneHanded);
+            var leftHand = player.FindItemOnLayer(Layer.TwoHanded);
+            return IsLumberAxe(rightHand) ? rightHand : IsLumberAxe(leftHand) ? leftHand : null;
+        }
+
+        if (player.Backpack == null)
         {
             return null;
         }
 
-        foreach (var item in miner.Backpack.FindItems())
+        foreach (var item in player.Backpack.FindItems())
         {
             if (item is (Shovel or Pickaxe) and IUsesRemaining { UsesRemaining: > 0 })
             {
@@ -166,14 +197,14 @@ internal sealed class MiningRoute : Target
     {
         BaseCreature nearest = null;
         var closest = int.MaxValue;
-        foreach (var creature in _map.GetMobilesInRange<BaseCreature>(_miner.Location, SearchRange))
+        foreach (var creature in _map.GetMobilesInRange<BaseCreature>(_player.Location, SearchRange))
         {
             if (!CanUsePack(creature))
             {
                 continue;
             }
 
-            var distance = Distance(_miner.Location, creature.Location);
+            var distance = Distance(_player.Location, creature.Location);
             if (distance < closest)
             {
                 closest = distance;
@@ -186,18 +217,18 @@ internal sealed class MiningRoute : Target
 
     private bool CanUsePack(BaseCreature creature) =>
         creature is { Alive: true, Deleted: false, Controlled: true, IsDeadPet: false, Backpack: StrongBackpack } &&
-        creature.Map == _map && creature.ControlMaster == _miner;
+        creature.Map == _map && creature.ControlMaster == _player;
 
     private bool PackAvailable => CanUsePack(_packAnimal);
 
     private static int Distance(IPoint2D a, IPoint2D b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
-    private static Point2D Bank(IPoint2D p) => new(p.X / Ore.BankWidth, p.Y / Ore.BankHeight);
-    private HarvestBank GetBank(IPoint2D p) => Ore.GetBank(_map, p.X, p.Y);
+    private Point2D Bank(IPoint2D p) => new(p.X / _definition.BankWidth, p.Y / _definition.BankHeight);
+    private HarvestBank GetBank(IPoint2D p) => _definition.GetBank(_map, p.X, p.Y);
 
     private void Tick()
     {
-        if (_miner.Deleted || !_miner.Alive || _miner.Map != _map || _miner.NetState != _connection ||
-            _miner.Backpack == null || _miner.Target != null || _miner.Holding != null)
+        if (_player.Deleted || !_player.Alive || _player.Map != _map || _player.NetState != _connection ||
+            _player.Backpack == null || _player.Target != null || _player.Holding != null)
         {
             Finish("Your character can no longer continue the route.");
             return;
@@ -227,14 +258,14 @@ internal sealed class MiningRoute : Target
             }
         }
 
-        // Ordinary mining locks the mining system, even when the tool changes.
-        if (!_miner.CanBeginAction(Mining.System))
+        // Both harvest systems lock the system, even when the tool changes.
+        if (!_player.CanBeginAction(_system))
         {
             return;
         }
         _harvestTool = null;
 
-        if (_node != null && GetBank(_node)?.Current < Ore.ConsumedPerHarvest)
+        if (_node != null && GetBank(_node)?.Current < _definition.ConsumedPerHarvest)
         {
             _visitedBanks.Add(Bank(_node));
             _node = null;
@@ -242,7 +273,7 @@ internal sealed class MiningRoute : Target
             BeginUnload();
         }
 
-        if (Mobile.BodyWeight + _miner.TotalWeight >= _miner.MaxWeight)
+        if (Mobile.BodyWeight + _player.TotalWeight >= _player.MaxWeight)
         {
             _atCapacity = true;
             BeginUnload();
@@ -253,27 +284,27 @@ internal sealed class MiningRoute : Target
             return;
         }
 
-        var tool = FindTool(_miner);
+        var tool = FindTool(_player, IsLumber);
         if (tool == null)
         {
-            Finish("No usable shovel or pickaxe remains.");
+            Finish(RequiredTool(IsLumber));
             return;
         }
 
         if (_node == null && !FindNextNode())
         {
-            Finish("No reachable fresh ore bank was found nearby.");
+            Finish(IsLumber ? "No reachable fresh tree was found nearby." : "No reachable fresh ore bank was found nearby.");
             return;
         }
 
-        if (_stand != _miner.Location && !WalkTo(_stand.Value, 0))
+        if (_stand != _player.Location && !WalkTo(_stand.Value, 0))
         {
             return;
         }
 
         _harvestTool = tool;
-        new HarvestTarget(tool, Mining.System).Invoke(_miner, _node);
-        if (_miner.CanBeginAction(Mining.System) && !_atCapacity)
+        new HarvestTarget(tool, _system).Invoke(_player, _node);
+        if (_player.CanBeginAction(_system) && !_atCapacity)
         {
             _harvestTool = null;
             RejectNode();
@@ -294,7 +325,7 @@ internal sealed class MiningRoute : Target
 
     private bool FindNextNode()
     {
-        var current = _miner.Location;
+        var current = _player.Location;
         var nodes = new List<IPoint3D>();
         for (var x = Math.Max(0, current.X - SearchRange); x <= Math.Min(_map.Width - 1, current.X + SearchRange); ++x)
         {
@@ -306,15 +337,18 @@ internal sealed class MiningRoute : Target
                     continue;
                 }
 
-                var land = _map.Tiles.GetLandTile(x, y);
-                if (Ore.Validate(land.ID & TileData.MaxLandValue, true))
+                if (!IsLumber)
                 {
-                    nodes.Add(new LandTarget(new Point3D(x, y, land.Z), _map));
+                    var land = _map.Tiles.GetLandTile(x, y);
+                    if (_definition.Validate(land.ID & TileData.MaxLandValue, true))
+                    {
+                        nodes.Add(new LandTarget(new Point3D(x, y, land.Z), _map));
+                    }
                 }
 
                 foreach (var tile in _map.Tiles.GetStaticTiles(x, y))
                 {
-                    if (Ore.Validate(tile.ID, false))
+                    if (_definition.Validate(tile.ID, false))
                     {
                         nodes.Add(new StaticTarget(new Point3D(x, y, tile.Z), tile.ID, tile.Hue));
                     }
@@ -322,10 +356,21 @@ internal sealed class MiningRoute : Target
             }
         }
 
+        if (IsLumber)
+        {
+            foreach (var tree in _map.GetItemsInRange<Static>(current, SearchRange))
+            {
+                if (IsTree(tree) && !_visitedBanks.Contains(Bank(tree)))
+                {
+                    nodes.Add(tree);
+                }
+            }
+        }
+
         nodes.Sort((a, b) => Distance(current, a).CompareTo(Distance(current, b)));
         foreach (var node in nodes)
         {
-            if (_rejectedTiles.Contains(new Point3D(node)) || GetBank(node)?.Current < Ore.ConsumedPerHarvest ||
+            if (_rejectedTiles.Contains(new Point3D(node)) || GetBank(node)?.Current < _definition.ConsumedPerHarvest ||
                 !TryFindApproach(node, current, out var stand))
             {
                 continue;
@@ -338,6 +383,9 @@ internal sealed class MiningRoute : Target
 
         return false;
     }
+
+    private bool IsTree(Static tree) =>
+        !tree.Movable && tree.Visible && tree.Parent == null && _definition.Validate(tree.ItemID, false);
 
     private bool TryFindApproach(IPoint3D node, Point3D current, out Point3D stand)
     {
@@ -360,9 +408,9 @@ internal sealed class MiningRoute : Target
             best = candidate;
         }
 
-        for (var x = Math.Max(0, node.X - Ore.MaxRange); x <= Math.Min(_map.Width - 1, node.X + Ore.MaxRange); ++x)
+        for (var x = Math.Max(0, node.X - _definition.MaxRange); x <= Math.Min(_map.Width - 1, node.X + _definition.MaxRange); ++x)
         {
-            for (var y = Math.Max(0, node.Y - Ore.MaxRange); y <= Math.Min(_map.Height - 1, node.Y + Ore.MaxRange); ++y)
+            for (var y = Math.Max(0, node.Y - _definition.MaxRange); y <= Math.Min(_map.Height - 1, node.Y + _definition.MaxRange); ++y)
             {
                 Consider(new Point3D(x, y, _map.GetAverageZ(x, y)));
                 foreach (var tile in _map.Tiles.GetStaticTiles(x, y))
@@ -382,7 +430,7 @@ internal sealed class MiningRoute : Target
 
     private bool WalkTo(Point3D destination, int range)
     {
-        if (Distance(_miner.Location, destination) <= range)
+        if (Distance(_player.Location, destination) <= range)
         {
             return true;
         }
@@ -391,7 +439,7 @@ internal sealed class MiningRoute : Target
         _walkRange = range;
         _walkStarted = Core.Now;
         _walkBlocked = false;
-        _miner.SendMessage($"Mining route: walk {++_walkId} {destination.X} {destination.Y} {destination.Z} {range}.");
+        _player.SendMessage($"{Name}: walk {++_walkId} {destination.X} {destination.Y} {destination.Z} {range}.");
         return false;
     }
 
@@ -402,7 +450,7 @@ internal sealed class MiningRoute : Target
             return false;
         }
 
-        if (Distance(_miner.Location, destination) <= _walkRange)
+        if (Distance(_player.Location, destination) <= _walkRange)
         {
             _destination = null;
             _walkBlocked = false;
@@ -424,20 +472,20 @@ internal sealed class MiningRoute : Target
         if (_destination != null)
         {
             _destination = null;
-            _miner.SendMessage("Mining route: halt.");
+            _player.SendMessage($"{Name}: halt.");
         }
     }
 
     private bool IsAttacker(BaseCreature creature) =>
         creature is { Alive: true, Deleted: false, Controlled: false } &&
-        creature.Map == _map && _miner.InRange(creature.Location, SearchRange) && _miner.CanSee(creature) &&
-        _miner.CanBeHarmful(creature, false);
+        creature.Map == _map && _player.InRange(creature.Location, SearchRange) && _player.CanSee(creature) &&
+        _player.CanBeHarmful(creature, false);
 
     private BaseCreature FindAttacker()
     {
-        foreach (var creature in _map.GetMobilesInRange<BaseCreature>(_miner.Location, SearchRange))
+        foreach (var creature in _map.GetMobilesInRange<BaseCreature>(_player.Location, SearchRange))
         {
-            if ((creature.Combatant == _miner || PackAvailable && creature.Combatant == _packAnimal) &&
+            if ((creature.Combatant == _player || PackAvailable && creature.Combatant == _packAnimal) &&
                 IsAttacker(creature))
             {
                 return creature;
@@ -464,9 +512,9 @@ internal sealed class MiningRoute : Target
 
             HaltWalk();
             _walkBlocked = false;
-            _previousWarMode = _miner.Warmode;
+            _previousWarMode = _player.Warmode;
             _combatStarted = Core.Now;
-            _miner.SendMessage($"Mining paused to defend against {_attacker.Name}.");
+            _player.SendMessage($"{Name} paused to defend against {_attacker.Name}.");
         }
 
         if (Core.Now - _combatStarted >= TimeSpan.FromSeconds(45))
@@ -476,14 +524,14 @@ internal sealed class MiningRoute : Target
         }
 
         var enemy = _attacker;
-        var inReach = _miner.InRange(enemy.Location, _miner.Weapon?.MaxRange ?? 1) && _miner.InLOS(enemy);
+        var inReach = _player.InRange(enemy.Location, _player.Weapon?.MaxRange ?? 1) && _player.InLOS(enemy);
         if (inReach)
         {
             HaltWalk();
-            _miner.Warmode = true;
-            if (_miner.Combatant != enemy)
+            _player.Warmode = true;
+            if (_player.Combatant != enemy)
             {
-                _miner.Attack(enemy);
+                _player.Attack(enemy);
             }
         }
         else if (!WaitingForWalk() && (_walkBlocked || WalkTo(enemy.Location, 1)))
@@ -498,14 +546,14 @@ internal sealed class MiningRoute : Target
     {
         HaltWalk();
         _walkBlocked = false;
-        if (_miner.Combatant == _attacker)
+        if (_player.Combatant == _attacker)
         {
-            _miner.Combatant = null;
+            _player.Combatant = null;
         }
 
-        _miner.Warmode = _previousWarMode;
+        _player.Warmode = _previousWarMode;
         _attacker = null;
-        _miner.SendMessage("Mining route resumed.");
+        _player.SendMessage($"{Name} resumed.");
     }
 
     private void BeginUnload()
@@ -522,7 +570,7 @@ internal sealed class MiningRoute : Target
         var moved = false;
         if (PackAvailable)
         {
-            if (!_miner.InRange(_packAnimal.Location, 2) || !_miner.InLOS(_packAnimal))
+            if (!_player.InRange(_packAnimal.Location, 2) || !_player.InLOS(_packAnimal))
             {
                 if (Core.Now - _unloadStarted < TimeSpan.FromSeconds(5))
                 {
@@ -531,14 +579,14 @@ internal sealed class MiningRoute : Target
             }
             else
             {
-                moved = UnloadOre(_packAnimal.Backpack);
+                moved = UnloadResources(_packAnimal.Backpack);
             }
         }
 
         _unload = false;
         if (!moved && _atCapacity)
         {
-            Finish("There is no room for more ore.");
+            Finish($"There is no room for more {Resource}.");
             return true;
         }
 
@@ -546,51 +594,51 @@ internal sealed class MiningRoute : Target
         return false;
     }
 
-    private bool UnloadOre(Container pack)
+    private bool UnloadResources(Container pack)
     {
-        var ores = new List<BaseOre>();
-        foreach (var ore in _miner.Backpack.FindItemsByType<BaseOre>())
+        var resources = new List<Item>();
+        foreach (var item in _player.Backpack.FindItems())
         {
-            if (ore.Movable && !ore.InSecureTrade && ore.IsAccessibleTo(_miner))
+            if (IsResource(item) && item.Movable && !item.InSecureTrade && item.IsAccessibleTo(_player))
             {
-                ores.Add(ore);
+                resources.Add(item);
             }
         }
 
         var moved = false;
-        foreach (var ore in ores)
+        foreach (var item in resources)
         {
-            if (pack.TryDropItem(_miner, ore, false))
+            if (pack.TryDropItem(_player, item, false))
             {
                 moved = true;
                 continue;
             }
 
-            if (pack.MaxWeight <= 0 || ore.Weight <= 0)
+            if (pack.MaxWeight <= 0 || item.Weight <= 0)
             {
                 continue;
             }
 
             var room = pack.MaxWeight - pack.TotalWeight;
-            var amount = Math.Min(ore.Amount - 1, (int)(room / ore.Weight));
+            var amount = Math.Min(item.Amount - 1, (int)(room / item.Weight));
             if (amount <= 0)
             {
                 continue;
             }
 
-            var split = Mobile.LiftItemDupe(ore, ore.Amount - amount);
+            var split = Mobile.LiftItemDupe(item, item.Amount - amount);
             if (split == null)
             {
                 continue;
             }
 
-            if (pack.TryDropItem(_miner, split, false))
+            if (pack.TryDropItem(_player, split, false))
             {
                 moved = true;
             }
             else
             {
-                ore.Amount += split.Amount;
+                item.Amount += split.Amount;
                 split.Delete();
             }
         }
@@ -598,17 +646,19 @@ internal sealed class MiningRoute : Target
         return moved;
     }
 
-    internal static bool CanReceiveOre(Mobile from, Item tool, object node, Item ore)
+    private bool IsResource(Item item) => IsLumber ? item is Log or ExcelsiorLog or GradeALog : item is BaseOre;
+
+    internal static bool CanReceiveResource(Mobile from, Item tool, object node, Item item)
     {
-        if (ore is not BaseOre || !Routes.TryGetValue(from, out var route) || route._harvestTool != tool ||
-            route._node != node)
+        if (!Routes.TryGetValue(from, out var route) || route._harvestTool != tool || route._node != node ||
+            !route.IsResource(item))
         {
             return true;
         }
 
         var pack = from.Backpack;
-        if (pack != null && Mobile.BodyWeight + from.TotalWeight + ore.PileWeight <= from.MaxWeight &&
-            (pack.CheckHold(from, ore, false) || CanStackOre(from, pack, ore)))
+        if (pack != null && Mobile.BodyWeight + from.TotalWeight + item.PileWeight <= from.MaxWeight &&
+            (pack.CheckHold(from, item, false) || CanStackResource(from, pack, item)))
         {
             return true;
         }
@@ -618,13 +668,13 @@ internal sealed class MiningRoute : Target
         return false;
     }
 
-    private static bool CanStackOre(Mobile from, Container pack, Item ore)
+    private static bool CanStackResource(Mobile from, Container pack, Item resource)
     {
-        if (pack.CheckHold(from, ore, false, false))
+        if (pack.CheckHold(from, resource, false, false))
         {
             foreach (var item in pack.Items)
             {
-                if (item is BaseOre && item.CanStackWith(ore))
+                if (item.CanStackWith(resource))
                 {
                     return true;
                 }
@@ -636,21 +686,21 @@ internal sealed class MiningRoute : Target
 
     private void Finish(string reason)
     {
-        if (!Routes.Remove(_miner))
+        if (!Routes.Remove(_player))
         {
             return;
         }
 
         _timer.Cancel();
-        if (_miner.Target == this)
+        if (_player.Target == this)
         {
-            Target.Cancel(_miner);
+            Target.Cancel(_player);
         }
 
-        if (_miner.NetState == _connection && !_miner.Deleted)
+        if (_player.NetState == _connection && !_player.Deleted)
         {
             HaltWalk();
-            _miner.SendMessage($"Mining route stopped. {reason}");
+            _player.SendMessage($"{Name} stopped. {reason}");
         }
     }
 }

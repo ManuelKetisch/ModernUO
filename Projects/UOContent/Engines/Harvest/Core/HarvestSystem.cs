@@ -201,7 +201,7 @@ namespace Server.Engines.Harvest
                             }
                         }
 
-                        if (!MiningRoute.CanReceiveOre(from, tool, toHarvest, item))
+                        if (!HarvestRoute.CanReceiveResource(from, tool, toHarvest, item))
                         {
                             item.Delete();
                             return;
@@ -220,10 +220,10 @@ namespace Server.Engines.Harvest
                                 // A fallback or tool-modified vein is evidence of a harvest at this bank.
                                 var naturalVein = vein == bank.DefaultVein;
                                 var confirmed = naturalVein && resource == primary;
-                                var unidentifiedMetal = naturalVein && !confirmed && def.Skill == SkillName.Mining &&
-                                                        type == typeof(IronOre) && skillBase < primary.ReqSkill;
+                                var unidentified = naturalVein && !confirmed && resource == fallback &&
+                                                   skillBase < primary.ReqSkill;
                                 AtlasDiscoveries.Record(
-                                    player, def, map, loc, resource.Types[0], confirmed, unidentifiedMetal
+                                    player, def, map, loc, resource.Types[0], confirmed, unidentified
                                 );
                             }
                         }

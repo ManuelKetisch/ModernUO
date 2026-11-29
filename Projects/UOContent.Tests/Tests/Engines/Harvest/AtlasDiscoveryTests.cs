@@ -85,11 +85,14 @@ public sealed class AtlasDiscoveryTests : IDisposable
         Assert.Same(expected, definition.GetVeinAt(map, 20, 22));
     }
 
-    [Fact]
-    public void BelowSkillIronHarvestHintsAtUnknownMetalAndFindingThePrimaryRevealsIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BelowSkillHarvestHintsAtUnknownResourceAndFindingThePrimaryRevealsIt(bool lumber)
     {
         var player = _world.NewPlayer();
-        player.Skills.Mining.Base = 60;
+        var skill = lumber ? SkillName.Lumberjacking : SkillName.Mining;
+        player.Skills[skill].Base = 60;
         player.MoveToWorld(new Point3D(800, 900, 0), Map.Trammel);
         player.AddItem(_world.TrackItem(new Backpack()));
         var tool = _world.TrackItem(new Pickaxe());
@@ -98,10 +101,10 @@ public sealed class AtlasDiscoveryTests : IDisposable
         const int tile = 1214;
         var definition = new HarvestDefinition
         {
-            Skill = SkillName.Mining,
+            Skill = skill,
             StaticTiles = [tile],
-            BankWidth = 8,
-            BankHeight = 8,
+            BankWidth = lumber ? 4 : 8,
+            BankHeight = lumber ? 3 : 8,
             MinTotal = 10,
             MaxTotal = 10,
             MaxRange = 2,
@@ -110,29 +113,32 @@ public sealed class AtlasDiscoveryTests : IDisposable
             ConsumedPerHarvest = 1,
             ConsumedPerFeluccaHarvest = 1
         };
-        var primary = new HarvestResource(70, 70, 100, 0, typeof(GoldOre));
-        var fallback = new HarvestResource(0, 0, 50, 0, typeof(IronOre));
+        var primaryType = lumber ? typeof(AshLog) : typeof(GoldOre);
+        var fallbackType = lumber ? typeof(Log) : typeof(IronOre);
+        var primaryLabel = lumber ? "Ash logs" : "Gold ore";
+        var primary = new HarvestResource(70, 70, 100, 0, primaryType);
+        var fallback = new HarvestResource(0, 0, 50, 0, fallbackType);
         var target = new StaticTarget(player.Location, tile);
-        var ore = new HarvestSystemForTest();
+        var harvest = new HarvestSystemForTest();
 
         definition.Veins = [new HarvestVein(1000, 0, primary, fallback)];
         var originalCheck = Mobile.SkillCheckLocationHandler;
         try
         {
             Mobile.SkillCheckLocationHandler = (_, _, _, _) => true;
-            ore.FinishHarvesting(player, tool, definition, target, tool);
-            Assert.NotNull(player.Backpack.FindItemByType<IronOre>());
+            harvest.FinishHarvesting(player, tool, definition, target, tool);
+            Assert.Contains(player.Backpack.Items, item => item.GetType() == fallbackType);
             var fallbackMarker = Assert.Single(AtlasDiscoveries.GetMarkers(player));
-            Assert.Equal("Iron ore (unidentified metal)", fallbackMarker.Label);
+            Assert.Equal(lumber ? "Wood (unidentified wood)" : "Iron ore (unidentified metal)", fallbackMarker.Label);
 
-            player.Skills.Mining.Base = 100;
-            ore.FinishHarvesting(player, tool, definition, target, tool);
-            Assert.NotNull(player.Backpack.FindItemByType<GoldOre>());
-            Assert.Equal(new AtlasMarker(fallbackMarker.Point, "Gold ore"), Assert.Single(AtlasDiscoveries.GetMarkers(player)));
+            player.Skills[skill].Base = 100;
+            harvest.FinishHarvesting(player, tool, definition, target, tool);
+            Assert.Contains(player.Backpack.Items, item => item.GetType() == primaryType);
+            Assert.Equal(new AtlasMarker(fallbackMarker.Point, primaryLabel), Assert.Single(AtlasDiscoveries.GetMarkers(player)));
 
-            player.Skills.Mining.Base = 60;
-            ore.FinishHarvesting(player, tool, definition, target, tool);
-            Assert.Equal("Gold ore", Assert.Single(AtlasDiscoveries.GetMarkers(player)).Label);
+            player.Skills[skill].Base = 60;
+            harvest.FinishHarvesting(player, tool, definition, target, tool);
+            Assert.Equal(primaryLabel, Assert.Single(AtlasDiscoveries.GetMarkers(player)).Label);
         }
         finally
         {
