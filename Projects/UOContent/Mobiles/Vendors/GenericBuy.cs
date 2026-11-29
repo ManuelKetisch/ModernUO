@@ -12,6 +12,10 @@ namespace Server.Mobiles
 
         private int m_Price;
 
+        private const int SoloStockStep = 100;
+        private const int SoloStockCeiling = 1000;
+        private const int SoloStockRadix = SoloStockCeiling + 1;
+
         public GenericBuyInfo(Type type, int price, int amount, int itemID, int hue, object[] args = null) : this(
             null,
             type,
@@ -95,6 +99,28 @@ namespace Server.Mobiles
         }
 
         public int MaxAmount { get; set; }
+
+        internal string SoloStockKey { get; private set; }
+
+        internal int SoloStockState => MaxAmount == SoloStockStep && Amount == SoloStockStep
+            ? 0
+            : MaxAmount * SoloStockRadix + Amount;
+
+        internal void InitializeSoloStock(string key, int state)
+        {
+            SoloStockKey = key;
+            MaxAmount = state == 0 ? SoloStockStep : state / SoloStockRadix;
+            Amount = state == 0 ? SoloStockStep : state % SoloStockRadix;
+        }
+
+        internal void RestockSolo(long cycles)
+        {
+            var firstStep = Amount == 0 ? SoloStockStep : -SoloStockStep;
+            var firstCapacity = Math.Clamp(MaxAmount + firstStep, SoloStockStep, SoloStockCeiling);
+            // Every later cycle was unattended, so each one moves capacity back toward the floor.
+            var idleCycles = (int)Math.Min(cycles - 1, SoloStockCeiling / SoloStockStep);
+            MaxAmount = Amount = Math.Max(SoloStockStep, firstCapacity - idleCycles * SoloStockStep);
+        }
 
         // get a new instance of an object (we just bought it)
         public virtual IEntity GetEntity() => Type.CreateInstance<IEntity>(Args);

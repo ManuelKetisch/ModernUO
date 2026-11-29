@@ -1,0 +1,31 @@
+{
+  "version": 3,
+  "type": "Server.Mobiles.BaseVendor",
+  "properties": [
+    {
+      "name": "LastRestock",
+      "type": "System.DateTime",
+      "usesSaveFlag": true,
+      "rule": "PrimitiveTypeMigrationRule",
+      "ruleArguments": [
+        ""
+      ]
+    },
+    {
+      "name": "SoloStock",
+      "type": "System.Collections.Generic.Dictionary\u003Cstring, int\u003E",
+      "usesSaveFlag": true,
+      "rule": "DictionaryMigrationRule",
+      "ruleArguments": [
+        "string",
+        "PrimitiveTypeMigrationRule",
+        "1",
+        "",
+        "int",
+        "PrimitiveTypeMigrationRule",
+        "1",
+        ""
+      ]
+    }
+  ]
+}

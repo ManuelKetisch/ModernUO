@@ -27,7 +27,7 @@ namespace Server.Mobiles
         ThighBoots
     }
 
-    [SerializationGenerator(2, false)]
+    [SerializationGenerator(3, false)]
     public abstract partial class BaseVendor : BaseCreature, IVendor
     {
         private static readonly ILogger logger = LogFactory.GetLogger(typeof(BaseVendor));
@@ -40,6 +40,12 @@ namespace Server.Mobiles
 
         private readonly List<IBuyItemInfo> _buyInfo = new();
         private readonly List<IShopSellInfo> _sellInfo = new();
+
+        [SerializableField(1)]
+        [SaveFlag(nameof(ShouldSerializeSoloStock))]
+        private Dictionary<string, int> _soloStock;
+
+        private bool ShouldSerializeSoloStock() => _soloStock?.Count > 0;
 
         private static bool _enableVendorBuyOPL;
         private static bool _vendorInvulnerable;
@@ -186,21 +192,79 @@ namespace Server.Mobiles
 
         public virtual VendorShoeType ShoeType => VendorShoeType.Shoes;
 
+        [SerializableProperty(0)]
+        [SaveFlag(nameof(ShouldSerializeSoloStock))]
         public DateTime LastRestock { get; set; }
 
         public virtual TimeSpan RestockDelay => TimeSpan.FromHours(1);
 
         public virtual void Restock()
         {
-            LastRestock = Core.Now;
+            var now = Core.Now;
+            var delay = RestockDelay;
+            var elapsed = SoloProgression.Enabled && delay > TimeSpan.Zero
+                ? (now - LastRestock).Ticks / delay.Ticks
+                : 0;
+            LastRestock = elapsed > 0 ? LastRestock + TimeSpan.FromTicks(elapsed * delay.Ticks) : now;
             CancelAndPurgeBuyback();
 
             var buyInfo = GetBuyInfo();
 
             foreach (var bii in buyInfo)
             {
-                bii.OnRestock();
+                if (SoloProgression.Enabled && bii is GenericBuyInfo { SoloStockKey: not null } stock)
+                {
+                    stock.RestockSolo(Math.Max(1, elapsed));
+                    SaveSoloStock(stock);
+                }
+                else
+                {
+                    bii.OnRestock();
+                }
             }
+
+            if (ShouldSerializeSoloStock())
+            {
+                this.MarkDirty();
+            }
+        }
+
+        private void RestockIfDue()
+        {
+            if (Core.Now - LastRestock >= RestockDelay)
+            {
+                Restock();
+            }
+        }
+
+        private void SaveSoloStock(GenericBuyInfo stock)
+        {
+            var key = stock.SoloStockKey;
+            if (!SoloProgression.Enabled || key == null)
+            {
+                return;
+            }
+
+            var state = stock.SoloStockState;
+            var changed = state == 0
+                ? _soloStock?.Remove(key) == true
+                : SaveAdjustedStock(key, state);
+            if (changed)
+            {
+                this.MarkDirty();
+            }
+        }
+
+        private bool SaveAdjustedStock(string key, int state)
+        {
+            _soloStock ??= new Dictionary<string, int>(StringComparer.Ordinal);
+            if (_soloStock.TryGetValue(key, out var previous) && previous == state)
+            {
+                return false;
+            }
+
+            _soloStock[key] = state;
+            return true;
         }
 
         public virtual bool OnBuyItems(Mobile buyer, List<BuyItemResponse> list)
@@ -219,6 +283,11 @@ namespace Server.Mobiles
             {
                 Say(501522); // I shall not treat with scum like thee!
                 return false;
+            }
+
+            if (SoloProgression.Enabled)
+            {
+                RestockIfDue();
             }
 
             UpdateBuyInfo();
@@ -650,7 +719,10 @@ namespace Server.Mobiles
 
         protected void LoadSBInfo()
         {
-            LastRestock = Core.Now;
+            if (!SoloProgression.Enabled || !ShouldSerializeSoloStock() || LastRestock == default)
+            {
+                LastRestock = Core.Now;
+            }
 
             for (var i = 0; i < _buyInfo.Count; ++i)
             {
@@ -672,6 +744,28 @@ namespace Server.Mobiles
                 var sbInfo = SBInfos[i];
                 _buyInfo.AddRange(sbInfo.BuyInfo);
                 _sellInfo.Add(sbInfo.SellInfo);
+            }
+
+            if (SoloProgression.Enabled)
+            {
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var info in _buyInfo)
+                {
+                    if (info is not GenericBuyInfo { Amount: > 0 } stock ||
+                        stock.Type != null && !typeof(Item).IsAssignableFrom(stock.Type))
+                    {
+                        continue;
+                    }
+
+                    var catalogKey = $"{stock.GetType().FullName}|{stock.Type?.FullName}|{stock.ItemID}|{stock.Hue}|{stock.Name}";
+                    var key = catalogKey;
+                    for (var duplicate = 2; !keys.Add(key); duplicate++)
+                    {
+                        key = $"{catalogKey}|{duplicate}";
+                    }
+
+                    stock.InitializeSoloStock(key, _soloStock?.GetValueOrDefault(key) ?? 0);
+                }
             }
         }
 
@@ -804,7 +898,6 @@ namespace Server.Mobiles
 
             LoadSBInfo();
 
-            // LoadSBInfo re-anchored the restock grid. Not done there since it also runs on deserialize.
             CancelAndPurgeBuyback();
         }
 
@@ -931,10 +1024,7 @@ namespace Server.Mobiles
                 return;
             }
 
-            if (Core.Now - LastRestock > RestockDelay)
-            {
-                Restock();
-            }
+            RestockIfDue();
 
             UpdateBuyInfo();
 
@@ -1259,7 +1349,7 @@ namespace Server.Mobiles
             return true;
         }
 
-        private static void ProcessValidPurchase(int amount, GenericBuyInfo bii, Mobile buyer, Container cont)
+        private void ProcessValidPurchase(int amount, GenericBuyInfo bii, Mobile buyer, Container cont)
         {
             if (amount > bii.Amount)
             {
@@ -1272,6 +1362,7 @@ namespace Server.Mobiles
             }
 
             bii.Amount -= amount;
+            SaveSoloStock(bii);
 
             var o = bii.GetEntity();
 
@@ -1367,9 +1458,12 @@ namespace Server.Mobiles
             }
         }
 
-        // Version 1 persisted which buy entries had grown restock amounts, packed by index into
-        // the live SBInfos tables. Restock is transient now: it rebuilds from SBInfos on load, so
-        // the pairs are read and discarded.
+        private void MigrateFrom(V2Content _)
+        {
+        }
+
+        // Version 1 stored stock by catalog index. Current catalogs can reorder entries, so those
+        // pairs cannot safely identify which items to restore.
         private void Deserialize(IGenericReader reader, int version)
         {
             while (reader.ReadEncodedInt() > 0)
