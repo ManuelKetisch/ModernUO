@@ -45,21 +45,21 @@ public class SoloProgressionTests : IDisposable
     }
 
     [Fact]
-    public void AllStatsCanReach225AndTheTopScrollUnlocks250Each()
+    public void AllStatsCanReach250AndTheTopScrollUnlocks275Each()
     {
         var player = _world.NewPlayer();
         player.Player = true;
         player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
         SoloProgression.Apply(player);
-        Assert.Equal(675, player.StatCap);
+        Assert.Equal(750, player.StatCap);
 
-        player.RawStr = player.RawDex = player.RawInt = 224;
+        player.RawStr = player.RawDex = player.RawInt = 249;
         foreach (var stat in new[] { Stat.Str, Stat.Dex, Stat.Int })
         {
             SkillCheck.IncreaseStat(player, stat, true);
             Assert.False(SkillCheck.CanRaise(player, stat));
         }
-        Assert.Equal(675, player.RawStatTotal);
+        Assert.Equal(750, player.RawStatTotal);
 
         var pack = _world.TrackItem(new Backpack());
         player.AddItem(pack);
@@ -68,28 +68,29 @@ public class SoloProgressionTests : IDisposable
         Assert.True(scroll.CanUse(player));
         scroll.Use(player);
         Assert.True(scroll.Deleted);
-        Assert.Equal(750, player.StatCap);
-        Assert.Equal(675, player.RawStatTotal);
+        Assert.Equal(825, player.StatCap);
+        Assert.Equal(750, player.RawStatTotal);
+        Assert.Equal(25, BritanniaEconomyPersistence.FindCharacter(player).SoloStatScrollBonus);
 
-        player.RawStr = player.RawDex = player.RawInt = 249;
+        player.RawStr = player.RawDex = player.RawInt = 274;
         foreach (var stat in new[] { Stat.Str, Stat.Dex, Stat.Int })
         {
             Assert.True(SkillCheck.CanRaise(player, stat));
             SkillCheck.IncreaseStat(player, stat, true);
             Assert.False(SkillCheck.CanRaise(player, stat));
         }
-        Assert.Equal(750, player.RawStatTotal);
+        Assert.Equal(825, player.RawStatTotal);
 
         var weaker = _world.TrackItem(new StatCapScroll(245));
         pack.DropItem(weaker);
         weaker.Use(player);
         Assert.False(weaker.Deleted);
-        Assert.Equal(750, player.StatCap);
+        Assert.Equal(825, player.StatCap);
     }
 
     [Theory]
-    [InlineData(225)]
     [InlineData(250)]
+    [InlineData(275)]
     public void EffectiveStatsAndTheStatusPacketFollowSoloTrainingCeilings(int limit)
     {
         var expansion = Core.Expansion;
@@ -97,7 +98,8 @@ public class SoloProgressionTests : IDisposable
         {
             Core.Expansion = Expansion.EJ;
             var player = _world.NewPlayer();
-            player.StatCap = 3 * limit;
+            BritanniaEconomyPersistence.GetOrCreateCharacter(player).SoloStatScrollBonus = limit - 250;
+            SoloProgression.Apply(player);
             player.RawStr = player.RawDex = player.RawInt = 175;
             foreach (var stat in new[] { Stat.Str, Stat.Dex, Stat.Int })
             {
@@ -207,7 +209,7 @@ public class SoloProgressionTests : IDisposable
         using var random = new PredictableRandom(0);
         var player = _world.NewPlayer();
         player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
-        player.StatCap = 675;
+        SoloProgression.Apply(player);
         player.RawStr = 150;
         player.StrLock = StatLockType.Up;
         player.DexLock = StatLockType.Locked;
@@ -220,9 +222,9 @@ public class SoloProgressionTests : IDisposable
         Assert.Equal(100.0, mining.Base);
 
         player.LastStrGain = DateTime.MinValue;
-        player.RawStr = 225;
+        player.RawStr = 250;
         SkillCheck.GainCompletedActionStat(player, pending);
-        Assert.Equal(225, player.RawStr);
+        Assert.Equal(250, player.RawStr);
     }
 
     [Fact]
@@ -254,17 +256,30 @@ public class SoloProgressionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(225, false, 675)]
-    [InlineData(245, false, 735)]
-    [InlineData(250, true, 735)]
-    [InlineData(255, true, 750)]
-    [InlineData(735, true, 735)]
-    public void ExistingStatScrollTierSurvivesRepeatedLogins(int original, bool veteran, int expected)
+    [InlineData(225, false, 0)]
+    [InlineData(245, false, 20)]
+    [InlineData(250, true, 20)]
+    [InlineData(255, true, 25)]
+    [InlineData(375, false, 0)]
+    [InlineData(390, false, 5)]
+    [InlineData(450, false, 25)]
+    [InlineData(675, false, 0)]
+    [InlineData(735, true, 20)]
+    [InlineData(750, false, 0)]
+    [InlineData(825, false, 0)]
+    public void OnlyRecognizedLegacyScrollTiersAreMigrated(int original, bool veteran, int bonus)
     {
         var player = _world.NewPlayer();
+        player.RawStr = 230;
         player.StatCap = original;
         player.HasStatReward = veteran;
         SoloProgression.Apply(player);
+        var expected = 3 * (250 + bonus);
+        Assert.Equal(expected, player.StatCap);
+        Assert.Equal(bonus, BritanniaEconomyPersistence.FindCharacter(player).SoloStatScrollBonus);
+        Assert.Equal(230, player.RawStr);
+
+        player.StatCap = 450;
         SoloProgression.Apply(player);
         Assert.Equal(expected, player.StatCap);
     }
@@ -299,7 +314,7 @@ public class SoloProgressionTests : IDisposable
         player.Player = true;
         player.MoveToWorld(new Point3D(100, 100, 0), Map.Felucca);
         Assert.Equal(69600, player.SkillsCap);
-        Assert.Equal(675, player.StatCap);
+        Assert.Equal(750, player.StatCap);
         var pack = _world.TrackItem(new Backpack());
         player.AddItem(pack);
 

@@ -1,5 +1,6 @@
 using System;
 using ModernUO.Serialization;
+using Server.Engines.BritanniaEconomy;
 using Server.Mobiles;
 
 namespace Server.Items;
@@ -102,15 +103,7 @@ public partial class StatCapScroll : SpecialScroll
         }
     }
 
-    private int TargetCap(Mobile from)
-    {
-        if (SoloProgression.AppliesTo(from))
-        {
-            return (SoloProgression.BaseStat + SoloBonus) * 3;
-        }
-
-        return (int)Value + (from is PlayerMobile { HasStatReward: true } ? 5 : 0);
-    }
+    private int LegacyTargetCap(Mobile from) => (int)Value + (from is PlayerMobile { HasStatReward: true } ? 5 : 0);
 
     public override bool CanUse(Mobile from)
     {
@@ -119,7 +112,10 @@ public partial class StatCapScroll : SpecialScroll
             return false;
         }
 
-        if (from.StatCap >= TargetCap(from))
+        var alreadyUnlocked = from is PlayerMobile player && SoloProgression.AppliesTo(player)
+            ? SoloProgression.GetStatLimit(player) >= SoloProgression.BaseStat + SoloBonus
+            : from.StatCap >= LegacyTargetCap(from);
+        if (alreadyUnlocked)
         {
             from.SendLocalizedMessage(1049510); // Your stats are too high for this power scroll.
             return false;
@@ -135,9 +131,23 @@ public partial class StatCapScroll : SpecialScroll
             return;
         }
 
-        from.SendLocalizedMessage(1049512); // You feel a surge of magic as the scroll enhances your powers!
+        if (from is PlayerMobile player && SoloProgression.AppliesTo(player))
+        {
+            var record = BritanniaEconomyPersistence.GetOrCreateCharacter(player);
+            if (record == null)
+            {
+                return;
+            }
 
-        from.StatCap = TargetCap(from);
+            record.SoloStatScrollBonus = SoloBonus;
+            SoloProgression.ApplyStatCap(player);
+        }
+        else
+        {
+            from.StatCap = LegacyTargetCap(from);
+        }
+
+        from.SendLocalizedMessage(1049512); // You feel a surge of magic as the scroll enhances your powers!
 
         Effects.SendLocationParticles(
             EffectItem.Create(from.Location, from.Map, EffectItem.DefaultDuration),

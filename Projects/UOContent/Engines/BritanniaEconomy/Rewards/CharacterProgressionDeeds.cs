@@ -309,7 +309,14 @@ public sealed partial class MaxStatCapScroll50 : Item
     public override void GetProperties(IPropertyList list)
     {
         base.GetProperties(list);
-        list.Add("Raises total Stat Cap by +50 (up to 350 / Solo 450)");
+        if (SoloProgression.Enabled)
+        {
+            list.Add($"Unlocks a training cap of {SoloProgression.MaxStat} for Strength, Dexterity, and Intelligence.");
+        }
+        else
+        {
+            list.Add("Raises total Stat Cap by +50 (up to 350)");
+        }
     }
 
     public override void OnDoubleClick(Mobile from)

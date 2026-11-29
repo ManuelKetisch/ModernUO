@@ -46,6 +46,7 @@ public sealed class CharacterEconomyRecord
     public int BonusDexCap { get; set; }
     public int BonusIntCap { get; set; }
     public int BonusStatTotalCap { get; set; }
+    public int? SoloStatScrollBonus { get; set; }
     public int BonusPetSlots { get; set; }
     public int BonusBackpackWeight { get; set; }
     public int CraftBdPoints { get; set; }
@@ -69,6 +70,7 @@ public sealed class CharacterEconomyRecord
         BonusDexCap == 0 &&
         BonusIntCap == 0 &&
         BonusStatTotalCap == 0 &&
+        SoloStatScrollBonus == null &&
         BonusPetSlots == 0 &&
         BonusBackpackWeight == 0 &&
         CraftBdPoints == 0 &&
@@ -87,7 +89,7 @@ public sealed class BritanniaEconomyPersistence : GenericPersistence
     public const int PersistencePriority = 10;
 
     internal const uint FileMagic = 0x42524543; // "BREC"
-    internal const int CurrentVersion = 1;
+    internal const int CurrentVersion = 2;
 
     private static readonly Dictionary<string, AccountEconomyRecord> _accounts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<Serial, CharacterEconomyRecord> _characters = new();
@@ -249,6 +251,7 @@ public sealed class BritanniaEconomyPersistence : GenericPersistence
             writer.WriteEncodedInt(record.BonusBackpackWeight);
             writer.WriteEncodedInt(record.CraftBdPoints);
             writer.WriteEncodedInt(record.VendorSellBdPoints);
+            writer.WriteEncodedInt((record.SoloStatScrollBonus ?? -1) + 1);
         }
     }
 
@@ -268,10 +271,10 @@ public sealed class BritanniaEconomyPersistence : GenericPersistence
             }
 
             var version = reader.ReadInt();
-            if (version != CurrentVersion)
+            if (version is < 1 or > CurrentVersion)
             {
                 throw new InvalidDataException(
-                    $"Unsupported {PersistenceName} version {version} (expected {CurrentVersion})."
+                    $"Unsupported {PersistenceName} version {version} (supported 1 through {CurrentVersion})."
                 );
             }
 
@@ -327,6 +330,17 @@ public sealed class BritanniaEconomyPersistence : GenericPersistence
                     CraftBdPoints = reader.ReadEncodedInt(),
                     VendorSellBdPoints = reader.ReadEncodedInt()
                 };
+
+                if (version >= 2)
+                {
+                    var storedBonus = reader.ReadEncodedInt();
+                    if (storedBonus < 0 || storedBonus > SoloProgression.MaxStatScrollBonus + 1)
+                    {
+                        throw new InvalidDataException($"Invalid {PersistenceName} stat scroll bonus {storedBonus}.");
+                    }
+
+                    record.SoloStatScrollBonus = storedBonus == 0 ? null : storedBonus - 1;
+                }
 
                 if (serial != Serial.Zero && !record.IsPersistentDefault)
                 {

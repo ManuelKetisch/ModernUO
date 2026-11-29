@@ -775,6 +775,7 @@ public sealed class BritanniaEconomyCoreTests : IDisposable
             Assert.True(BritanniaEconomyState.TryAddBonusBackpackWeight(livePlayer, 50));
 
             var liveCharRecord = BritanniaEconomyPersistence.GetOrCreateCharacter(livePlayer);
+            liveCharRecord.SoloStatScrollBonus = 20;
             liveCharRecord.CraftBdPoints = 42;
             liveCharRecord.VendorSellBdPoints = 1234;
 
@@ -824,6 +825,7 @@ public sealed class BritanniaEconomyCoreTests : IDisposable
 
             var restoredChar = BritanniaEconomyState.GetCharacterRecord(livePlayer);
             Assert.NotNull(restoredChar);
+            Assert.Equal(20, restoredChar.SoloStatScrollBonus);
             Assert.Equal(42, restoredChar.CraftBdPoints);
             Assert.Equal(1234, restoredChar.VendorSellBdPoints);
             Assert.Null(BritanniaEconomyState.GetCharacterRecord(mismatchedSerial));

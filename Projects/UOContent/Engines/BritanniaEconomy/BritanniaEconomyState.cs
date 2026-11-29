@@ -112,6 +112,11 @@ public static class BritanniaEconomyState
                 }
         }
 
+        if (SoloProgression.AppliesTo(player))
+        {
+            SoloProgression.ApplyStatCap(player);
+        }
+
         return true;
     }
 
@@ -144,14 +149,13 @@ public static class BritanniaEconomyState
 
         record.BonusStatTotalCap = Math.Min(MaxBonusStatTotalCap, record.BonusStatTotalCap + delta);
 
-        // Harmonize StatCap cleanly for both classic/UOEX (300 -> 350) and SoloProgression (375 -> 450).
-        var targetCap = SoloProgression.AppliesTo(player)
-            ? Math.Max(player.StatCap, SoloProgression.MaxStat * 3)
-            : Math.Max(player.StatCap, BaseStatTotalCap + record.BonusStatTotalCap);
-
-        if (player.StatCap < targetCap)
+        if (SoloProgression.AppliesTo(player))
         {
-            player.StatCap = targetCap;
+            SoloProgression.ApplyStatCap(player);
+        }
+        else
+        {
+            player.StatCap = Math.Max(player.StatCap, BaseStatTotalCap + record.BonusStatTotalCap);
         }
 
         return true;
@@ -209,11 +213,9 @@ public static class BritanniaEconomyState
             }
         }
 
-        if (record.BonusStatTotalCap > 0)
+        if (!SoloProgression.AppliesTo(player) && record.BonusStatTotalCap > 0)
         {
-            var desiredStatCap = SoloProgression.AppliesTo(player)
-                ? SoloProgression.MaxStat * 3
-                : BaseStatTotalCap + record.BonusStatTotalCap;
+            var desiredStatCap = BaseStatTotalCap + record.BonusStatTotalCap;
 
             if (player.StatCap < desiredStatCap)
             {

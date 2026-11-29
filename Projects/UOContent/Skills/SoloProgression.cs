@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using Server.Engines.BritanniaEconomy;
 using Server.Misc;
 using Server.Mobiles;
 
@@ -8,15 +9,15 @@ namespace Server;
 public static class SoloProgression
 {
     public const int MaxSkill = 120;
-    public const int BaseStat = 225;
-    public const int MaxStat = 250;
+    public const int BaseStat = 250;
+    public const int MaxStat = BaseStat + MaxStatScrollBonus;
+    internal const int MaxStatScrollBonus = 25;
     public const int DefaultAttackChanceCap = 75;
     public const int PvMMissStreakThreshold = 2;
     public const double PvMMissStreakBonusStep = 0.15;
     public const double PvMMissStreakMaxChance = 0.98;
 
     private const int LegacyBaseStatTotal = 225;
-    private const int BaseStatTotal = BaseStat * 3;
 
     private static readonly ConditionalWeakTable<Mobile, PvMMissStreakState> _pvmMissStreaks = new();
 
@@ -142,23 +143,53 @@ public static class SoloProgression
         }
 
         player.SkillsCap = player.Skills.Length * (MaxSkill * 10);
-        player.StatCap = GetStatLimit(player) * 3;
+        ApplyStatCap(player);
+    }
+
+    internal static void ApplyStatCap(PlayerMobile player)
+    {
+        var record = BritanniaEconomyPersistence.GetOrCreateCharacter(player);
+        if (record != null)
+        {
+            record.SoloStatScrollBonus ??= GetLegacyStatScrollBonus(player);
+        }
+
+        player.StatCap = SkillCheck.GetStatMax(player, Stat.Str) +
+                         SkillCheck.GetStatMax(player, Stat.Dex) +
+                         SkillCheck.GetStatMax(player, Stat.Int);
     }
 
     public static int GetStatLimit(PlayerMobile player)
     {
-        // The saved combined cap represents three identical training ceilings.
-        if (player.StatCap >= BaseStatTotal)
-        {
-            return Math.Clamp(player.StatCap / 3, BaseStat, MaxStat);
-        }
-
-        var veteranBonus = player.HasStatReward ? 5 : 0;
-        return BaseStat + GetStatScrollBonus(player.StatCap - veteranBonus);
+        var record = BritanniaEconomyPersistence.FindCharacter(player);
+        return record is { BonusStatTotalCap: > 0 }
+            ? MaxStat
+            : BaseStat + (record?.SoloStatScrollBonus ?? GetLegacyStatScrollBonus(player));
     }
 
+    private static int GetLegacyStatScrollBonus(PlayerMobile player) => player.StatCap switch
+    {
+        // The 125-per-stat era and the distinguishable tiers from the 225-per-stat era.
+        390 or 690 => 5,
+        405 or 705 => 10,
+        420 or 720 => 15,
+        435 or 735 => 20,
+        450        => 25,
+        // 750 was also awarded by the faulty migration, so it cannot establish a redemption.
+        <= 255 => (player.StatCap - (player.HasStatReward ? 5 : 0)) switch
+        {
+            230 => 5,
+            235 => 10,
+            240 => 15,
+            245 => 20,
+            250 => 25,
+            _   => 0
+        },
+        _ => 0
+    };
+
     public static int GetStatScrollBonus(int legacyCap) =>
-        Math.Clamp(legacyCap - LegacyBaseStatTotal, 0, MaxStat - BaseStat);
+        Math.Clamp(legacyCap - LegacyBaseStatTotal, 0, MaxStatScrollBonus);
 
     private static void PracticeCommand(CommandEventArgs args)
     {
