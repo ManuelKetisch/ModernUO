@@ -52,7 +52,8 @@ public abstract partial class BaseAI
             list.Add(new InternalEntry(3006109, 14, OrderType.Drop, !isDeadPet)); // Command: Drop
         }
 
-        list.Add(new InternalEntry(3006098, 14, OrderType.Rename, true)); // Rename
+        list.Add(new InternalEntry(PetRenameGump.MenuCliloc, Server.Misc.RenameRequests.PetRange,
+            OrderType.Rename, !Mobile.Summoned));
 
         if (!Mobile.Summoned && Mobile is not GrizzledMare)
         {

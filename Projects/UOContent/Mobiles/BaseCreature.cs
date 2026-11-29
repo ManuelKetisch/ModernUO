@@ -4101,7 +4101,7 @@ namespace Server.Mobiles
         }
 
         public override bool CanBeRenamedBy(Mobile from) =>
-            from == ControlMaster && !from.Region.IsPartOf<JailRegion>() ||
+            from == ControlMaster && Controlled && !Summoned && from.Alive && !from.Region.IsPartOf<JailRegion>() ||
             base.CanBeRenamedBy(from);
 
         public bool SetControlMaster(Mobile m)

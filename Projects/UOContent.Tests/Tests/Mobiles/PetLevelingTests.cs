@@ -325,6 +325,69 @@ public class PetLevelingTests : IDisposable
         Assert.False(pet.CanInspectPetProfile(owner));
     }
 
+    [Fact]
+    public void RenameFromContextAndProfileValidatesInputAndRechecksOwnership()
+    {
+        var (owner, pet) = NewPet();
+        pet.Name = "Juniper";
+        pet.ControlOrder = OrderType.Stay;
+        using var state = PacketTestUtilities.CreateTestNetState();
+        state.Account = new MockAccount();
+        state.Mobile = owner;
+        owner.NetState = state;
+        var entries = PooledRefList<ContextMenuEntry>.Create();
+        try
+        {
+            pet.GetContextMenuEntries(owner, ref entries);
+            foreach (var entry in entries)
+            {
+                if (entry.Number == PetRenameGump.MenuCliloc)
+                {
+                    entry.OnClick(owner, pet);
+                    break;
+                }
+            }
+
+            var rename = Assert.IsType<PetRenameGump>(owner.FindGump<PetRenameGump>());
+            Assert.Equal(OrderType.Stay, pet.ControlOrder);
+            SubmitPetName(rename, state, "Juniper2");
+            Assert.Equal("Juniper", pet.Name);
+
+            rename = Assert.IsType<PetRenameGump>(owner.FindGump<PetRenameGump>());
+            SubmitPetName(rename, state, "  Willow  ");
+            Assert.Equal("Willow", pet.Name);
+
+            PetProgressionGump.DisplayTo(owner, pet, PetProfileTab.Care);
+            owner.FindGump<PetProgressionGump>().OnResponse(state, new RelayInfo(108, [], [], [], []));
+            rename = Assert.IsType<PetRenameGump>(owner.FindGump<PetRenameGump>());
+            SubmitPetName(rename, state, "Clover");
+            Assert.Equal("Clover", pet.Name);
+            Assert.Contains("Accepted food", PetProfileStrings(owner.FindGump<PetProgressionGump>()));
+
+            owner.FindGump<PetProgressionGump>().OnResponse(state, new RelayInfo(108, [], [], [], []));
+            var stale = Assert.IsType<PetRenameGump>(owner.FindGump<PetRenameGump>());
+            var newOwner = _harness.NewPlayer();
+            newOwner.MoveToWorld(owner.Location, owner.Map);
+            Assert.True(pet.SetControlMaster(newOwner));
+            SubmitPetName(stale, state, "Maple");
+            Assert.Equal("Clover", pet.Name);
+        }
+        finally
+        {
+            entries.Dispose();
+            owner.CloseGump<PetRenameGump>();
+            owner.CloseGump<PetProgressionGump>();
+            owner.NetState = null;
+            state.Mobile = null;
+        }
+    }
+
+    private static void SubmitPetName(PetRenameGump gump, Server.Network.NetState state, string name)
+    {
+        var bytes = Encoding.BigEndianUnicode.GetBytes(name);
+        gump.OnResponse(state, new RelayInfo(1, [], [0], [new Range(0, bytes.Length)], bytes));
+    }
+
     private static string PetProfileStrings(PetProgressionGump gump)
     {
         var writer = new SpanWriter(new byte[8192]);

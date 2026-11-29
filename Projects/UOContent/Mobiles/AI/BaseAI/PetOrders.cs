@@ -537,14 +537,7 @@ public abstract partial class BaseAI
     {
         var to = issuer ?? Mobile.ControlMaster;
 
-        if (Mobile.Summoned)
-        {
-            to?.SendMessage("You cannot rename a summoned creature.");
-        }
-        else
-        {
-            to?.SendMessage("Change name on pet health bar.");
-        }
+        PetRenameGump.DisplayTo(to, Mobile);
 
         return ResumeInterrupted(previous, interruptedTarget);
     }

@@ -1,6 +1,7 @@
 using Server.Engines.BioEngineering;
 using Server.Engines.PetBreeding;
 using Server.Gumps;
+using Server.Misc;
 using Server.Network;
 
 namespace Server.Mobiles;
@@ -36,6 +37,7 @@ internal sealed partial class PetProgressionGump(
     private const int RefreshButton = 105;
     private const int PreviousListButton = 106;
     private const int NextListButton = 107;
+    private const int RenameButton = 108;
     private const int FirstTabButton = 120;
     private static readonly string[] _tabs = ["Overview", "Combat", "Skills", "Training", "Care", "Gear"];
 
@@ -124,6 +126,10 @@ internal sealed partial class PetProgressionGump(
         }
 
         builder.AddLabel(Left, 432, MutedHue, $"Snapshot {Core.Now:HH:mm:ss} UTC");
+        if (RenameRequests.CanRenamePet(pet.ControlMaster, pet))
+        {
+            AddAction(ref builder, 337, 432, RenameButton, "Rename pet");
+        }
         AddAction(ref builder, 498, 432, RefreshButton, "Refresh values");
     }
 
@@ -205,6 +211,9 @@ internal sealed partial class PetProgressionGump(
                 return;
             case NextListButton when tab is PetProfileTab.Skills or PetProfileTab.Gear:
                 DisplayTo(from, pet, tab, _shownListPage + 1);
+                return;
+            case RenameButton:
+                PetRenameGump.DisplayTo(from, pet, tab, _shownListPage);
                 return;
             case BioDetailsButton when tab == PetProfileTab.Gear && pet is BioConstruct bio:
                 if (!bio.TryOpenSheet(from))
