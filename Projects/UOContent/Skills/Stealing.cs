@@ -18,6 +18,8 @@ namespace Server.SkillHandlers;
 
 public static class Stealing
 {
+    public const double MinimumArtifactSkill = 100.0;
+
     public static bool ClassicMode { get; private set; }
 
     public static bool SuspendOnMurder { get; private set; }
@@ -229,7 +231,7 @@ public static class Stealing
             {
                 _thief.SendLocalizedMessage(502703); // You must be standing next to an item to steal it.
             }
-            else if (si != null && _thief.Skills.Stealing.Value < 100.0)
+            else if (si != null && _thief.Skills.Stealing.Value < MinimumArtifactSkill)
             {
                 // You're not skilled enough to attempt the theft of this item.
                 _thief.SendLocalizedMessage(1060025, "", 0x66D);

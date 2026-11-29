@@ -94,21 +94,31 @@ public partial class LeverPuzzleLever : Item
 
     public override void OnDoubleClick(Mobile m)
     {
-        if (m?.InRange(GetWorldLocation(), 3) == false)
+        if (m == null)
+        {
+            return;
+        }
+
+        if (m.Map != Map || !m.InRange(GetWorldLocation(), 3))
         {
             m.LocalOverheadMessage(MessageType.Regular, 0x3B2, 1019045); // I can't reach that.
             return;
         }
 
-        if (m != null && _controller.Enabled)
+        if (_controller.Enabled)
         {
+            if (SoloProgression.Enabled && !_controller.TryBeginSoloPull(m, Code))
+            {
+                return;
+            }
+
             ItemID ^= 2;
             Effects.PlaySound(Location, Map, 0x3E8);
             _controller.LeverPulled(Code);
         }
         else
         {
-            m?.SendLocalizedMessage(1060001); // You throw the switch, but the mechanism cannot be engaged again so soon.
+            m.SendLocalizedMessage(1060001); // You throw the switch, but the mechanism cannot be engaged again so soon.
         }
     }
 

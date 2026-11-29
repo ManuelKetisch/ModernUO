@@ -4,6 +4,7 @@ using ModernUO.Serialization;
 using Server.Collections;
 using Server.Mobiles;
 using Server.Network;
+using Server.SkillHandlers;
 using Server.Spells;
 
 namespace Server.Engines.Doom;
@@ -12,6 +13,7 @@ namespace Server.Engines.Doom;
 public partial class LeverPuzzleController : Item
 {
     private static bool installed;
+    private const int SoloAttemptRadius = 12;
 
     public static string[] Msgs =
     {
@@ -115,6 +117,7 @@ public partial class LeverPuzzleController : Item
     private LampRoomBox _box;
 
     private List<LeverPuzzleRegion> _tiles;
+    private PlayerMobile _soloPlayer;
 
     private Timer m_Timer;
 
@@ -173,6 +176,32 @@ public partial class LeverPuzzleController : Item
     public bool Enabled { get; set; }
 
     public Mobile Successful { get; private set; }
+    public override string DefaultName => SoloProgression.Enabled ? "Lamp Room Puzzle" : base.DefaultName;
+
+    public override void OnDoubleClick(Mobile from)
+    {
+        if (!SoloProgression.Enabled || from.Map != Map || !from.InRange(Location, 3))
+        {
+            return;
+        }
+
+        if (!Enabled)
+        {
+            from.SendMessage("The Lamp Room is in use. Try again shortly.");
+            return;
+        }
+
+        var firstLever = (MyKey >> 12) switch
+        {
+            1 => "west",
+            2 => "north",
+            4 => "east",
+            _ => "south"
+        };
+
+        from.SendMessage("You need 100 Stealing to enter. Pull each of the four levers once in the correct order.");
+        from.SendMessage($"The first lever is to the {firstLever}. You have 30 seconds between pulls.");
+    }
 
     public bool CircleComplete
     {
@@ -235,6 +264,7 @@ public partial class LeverPuzzleController : Item
 
     public override void OnDelete()
     {
+        _soloPlayer = null;
         KillTimers();
         base.OnDelete();
     }
@@ -313,6 +343,7 @@ public partial class LeverPuzzleController : Item
 
     public virtual void ResetPuzzle()
     {
+        _soloPlayer?.SendMessage("The levers reset. Start again with the first lever.");
         PuzzleStatus(1062053);
         ResetLevers();
     }
@@ -330,6 +361,7 @@ public partial class LeverPuzzleController : Item
         }
 
         TheirKey ^= TheirKey;
+        _soloPlayer = null;
     }
 
     public virtual void KillTimers()
@@ -341,6 +373,44 @@ public partial class LeverPuzzleController : Item
     public virtual void RemoveSuccessful()
     {
         Successful = null;
+    }
+
+    internal bool TryBeginSoloPull(Mobile from, ushort code)
+    {
+        if (from is not PlayerMobile { Alive: true } player)
+        {
+            return false;
+        }
+
+        if (player.Skills.Stealing.Value < Stealing.MinimumArtifactSkill)
+        {
+            player.SendMessage("You need 100 Stealing to open the Lamp Room.");
+            return false;
+        }
+
+        if (_soloPlayer != null && _soloPlayer != player)
+        {
+            if (_soloPlayer is { Alive: true, Deleted: false, NetState: not null } &&
+                _soloPlayer.Map == Map && _soloPlayer.InRange(Location, SoloAttemptRadius))
+            {
+                player.SendMessage("Someone else is working on the levers. Try again shortly.");
+                return false;
+            }
+
+            ResetLevers();
+        }
+
+        for (var key = TheirKey; key != 0; key >>= 4)
+        {
+            if ((key & 0xF) == code)
+            {
+                player.SendMessage("You have already pulled this lever. Choose one you have yet to pull.");
+                return false;
+            }
+        }
+
+        _soloPlayer = player;
+        return true;
     }
 
     public virtual void LeverPulled(ushort code)
@@ -357,14 +427,14 @@ public partial class LeverPuzzleController : Item
             return;
         }
 
-        if (!CircleComplete)
+        if (_soloPlayer == null && !CircleComplete)
         {
             PuzzleStatus(1050004); // The circle is the key...
         }
         else if (TheirKey == MyKey)
         {
             GenKey();
-            Successful = GetOccupant(0);
+            Successful = _soloPlayer ?? GetOccupant(0);
             if (Successful != null)
             {
                 SendLocationEffect(lp_Center, 0x1153, 0, 60, 1);
@@ -390,12 +460,20 @@ public partial class LeverPuzzleController : Item
 
             PuzzleStatus(Statue_Msg[correct], correct > 0 ? correct.ToString() : null);
 
-            for (var i = 0; i < 5; i++)
+            if (_soloPlayer != null)
             {
-                var player = GetOccupant(i);
-                if (player != null)
+                _soloPlayer.SendMessage($"{correct} of the four levers were in the right position. Try a different order.");
+                new RockTimer(_soloPlayer).Start();
+            }
+            else
+            {
+                for (var i = 0; i < 5; i++)
                 {
-                    new RockTimer(player).Start();
+                    var player = GetOccupant(i);
+                    if (player != null)
+                    {
+                        new RockTimer(player).Start();
+                    }
                 }
             }
         }
