@@ -248,6 +248,96 @@ public class PetLevelingTests : IDisposable
     }
 
     [Fact]
+    public void PetProfileShowsVitalsOnEveryTabAndRefreshesTheSelectedTab()
+    {
+        var (owner, pet) = NewPet();
+        pet.SetHits(175);
+        pet.Hits = 137;
+        pet.SetStam(96);
+        pet.Stam = 61;
+        pet.SetMana(49);
+        pet.Mana = 28;
+        pet.RawStr = 80;
+        pet.AddStatMod(new StatMod(StatType.Str, "Profile testing", 11, TimeSpan.Zero));
+        pet.Skills.Wrestling.Base = 67.5;
+
+        // A Strength modifier also raises maximum HP for this pet.
+        var maxHits = pet.HitsMax;
+        foreach (var page in Enum.GetValues<PetProfileTab>())
+        {
+            var strings = PetProfileStrings(new PetProgressionGump(pet, page));
+            Assert.Contains($"137 / {maxHits}", strings);
+            Assert.Contains("61 / 96", strings);
+            Assert.Contains("28 / 49", strings);
+        }
+
+        var training = PetProfileStrings(new PetProgressionGump(pet, PetProfileTab.Training));
+        Assert.Contains("175 / 1000", training);
+        Assert.Contains("Unlocks at 2", training);
+        Assert.Contains("Wrestling", PetProfileStrings(new PetProgressionGump(pet, PetProfileTab.Skills)));
+
+        using var state = PacketTestUtilities.CreateTestNetState();
+        state.Account = new MockAccount();
+        state.Mobile = owner;
+        owner.NetState = state;
+        try
+        {
+            PetProgressionGump.DisplayTo(owner, pet);
+            var overview = Assert.IsType<PetProgressionGump>(owner.FindGump<PetProgressionGump>());
+            overview.OnResponse(state, new RelayInfo(121, [], [], [], []));
+            var combat = Assert.IsType<PetProgressionGump>(owner.FindGump<PetProgressionGump>());
+            Assert.Contains("Attributes and attacks", PetProfileStrings(combat));
+            Assert.Contains("91  (base 80)", PetProfileStrings(combat));
+
+            pet.Hits = 141;
+            combat.OnResponse(state, new RelayInfo(105, [], [], [], []));
+            var refreshed = Assert.IsType<PetProgressionGump>(owner.FindGump<PetProgressionGump>());
+            Assert.NotSame(combat, refreshed);
+            var refreshedStrings = PetProfileStrings(refreshed);
+            Assert.Contains("Attributes and attacks", refreshedStrings);
+            Assert.Contains($"141 / {maxHits}", refreshedStrings);
+        }
+        finally
+        {
+            owner.CloseGump<PetProgressionGump>();
+            owner.NetState = null;
+            state.Mobile = null;
+        }
+    }
+
+    [Fact]
+    public void BondedGhostProfileAllowsOwnerInspectionAndKeepsTrainingUnavailable()
+    {
+        var (owner, pet) = NewPet();
+        pet.IsBonded = true;
+        pet.IsDeadPet = true;
+        pet.Hits = 0;
+        var stranger = _harness.NewPlayer();
+        stranger.MoveToWorld(owner.Location, owner.Map);
+
+        Assert.True(pet.CanInspectPetProfile(owner));
+        Assert.False(pet.CanInspectPetProfile(stranger));
+        Assert.False(pet.CanManagePetProgression(owner));
+        Assert.Contains("Bonded ghost", PetProfileStrings(new PetProgressionGump(pet)));
+        Assert.Contains("Training is unavailable", PetProfileStrings(new PetProgressionGump(pet, PetProfileTab.Training)));
+
+        owner.MoveToWorld(new Point3D(owner.X + BaseCreature.PetInteractionRange + 2, owner.Y, owner.Z), owner.Map);
+        Assert.False(pet.CanInspectPetProfile(owner));
+    }
+
+    private static string PetProfileStrings(PetProgressionGump gump)
+    {
+        var writer = new SpanWriter(new byte[8192]);
+        gump.Compile(ref writer);
+        var layoutLength = BinaryPrimitives.ReadInt32BigEndian(writer.Span[19..]);
+        var stringsStart = 19 + 4 + layoutLength + 12;
+        using var input = new MemoryStream(writer.Span[stringsStart..].ToArray());
+        using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+        using var text = new StreamReader(zlib, Encoding.BigEndianUnicode);
+        return text.ReadToEnd();
+    }
+
+    [Fact]
     public void OffspringProgressionRoundTripsAndMayReachLevelFortyFive()
     {
         var pet = _harness.NewCreature();

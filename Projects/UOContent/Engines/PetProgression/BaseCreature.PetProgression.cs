@@ -99,9 +99,16 @@ public partial class BaseCreature
         Controlled && ControlMaster is PlayerMobile && !Summoned && (Tamable || HasProgressMaxLevel()) &&
         Alive && !IsDeadPet && !IsStabled;
 
+    internal bool CanInspectPetProfile(Mobile from) =>
+        from is PlayerMobile { Alive: true } && !Deleted && !IsStabled &&
+        (Controlled && from == ControlMaster || Summoned && from == SummonMaster) &&
+        Map is { } map && map != Map.Internal && from.Map == map &&
+        from.InRange(this, PetInteractionRange) && from.CanSee(this) && from.InLOS(this);
+
     internal bool CanManagePetProgression(Mobile from) =>
-        from?.Alive == true && from == ControlMaster && CanProgressAsPet && Map != Map.Internal &&
-        from.Map == Map && from.InRange(this, PetInteractionRange) && from.CanSee(this) && from.InLOS(this);
+        from == ControlMaster && CanProgressAsPet && CanInspectPetProfile(from);
+
+    internal TimeSpan PetSummonRemaining => Summoned ? SummonEnd - Core.Now : TimeSpan.Zero;
 
     internal int GetPetMeleeOpponentMaxHits(BaseCreature opponent)
     {
@@ -185,7 +192,7 @@ public partial class BaseCreature
         };
     }
 
-    private (int Minimum, int Maximum) GetPetBaseDamage()
+    internal (int Minimum, int Maximum) GetPetBaseDamage()
     {
         if (DamageMin >= 0)
         {

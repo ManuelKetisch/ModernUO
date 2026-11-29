@@ -39,7 +39,7 @@ internal sealed class PetCombatRoleGump(
             AddChoice(ref builder, PetCombatRole.Striker, 142);
             AddChoice(ref builder, PetCombatRole.Scout, 181);
             builder.AddButton(24, 231, 4017, 4019, 0);
-            builder.AddLabel(59, 231, TextHue, "Back to training");
+            builder.AddLabel(59, 231, TextHue, "Back to pet profile");
             return;
         }
 
@@ -98,7 +98,7 @@ internal sealed class PetCombatRoleGump(
         builder.AddLabel(150, y, TextHue, Describe(role));
     }
 
-    private static string Describe(PetCombatRole role) => role switch
+    internal static string Describe(PetCombatRole role) => role switch
     {
         PetCombatRole.Guardian => "Heals you when its target attacks you nearby.",
         PetCombatRole.Striker  => "Adds a follow-up hit to its melee attack.",

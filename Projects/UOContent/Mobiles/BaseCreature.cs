@@ -3176,7 +3176,7 @@ namespace Server.Mobiles
                 BritanniaQuestHooks.AddNpcContextMenuEntries(this, from, ref list);
             }
 
-            if (CanManagePetProgression(from))
+            if (CanInspectPetProfile(from))
             {
                 list.Add(new PetProgressionEntry());
             }
