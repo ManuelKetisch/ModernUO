@@ -443,6 +443,20 @@ public abstract partial class BaseRunicTool : BaseTool
         return -1;
     }
 
+    private static int RollProperty(
+        ReadOnlySpan<int> weights, int rollIndex, (int First, int Second)? openingPair
+    )
+    {
+        if (rollIndex < 2 && openingPair is { } pair)
+        {
+            var property = rollIndex == 0 ? pair.First : pair.Second;
+            m_Props.Set(property, true);
+            return property;
+        }
+
+        return GetWeightedUniqueRandom(weights);
+    }
+
     public void ApplyAttributesTo(BaseWeapon weapon)
     {
         var resInfo = CraftResources.GetInfo(_resource);
@@ -468,7 +482,7 @@ public abstract partial class BaseRunicTool : BaseTool
 
     public static void ApplyAttributesTo(
         BaseWeapon weapon, bool isRunicTool, int luckChance, int attributeCount,
-        int min, int max
+        int min, int max, bool curatedBossGear = false
     )
     {
         m_IsRunicTool = isRunicTool;
@@ -528,9 +542,16 @@ public abstract partial class BaseRunicTool : BaseTool
             Core.SA && highTier ? (apex ? 8 : 4) : 0                           // 33: Bane
         ];
 
+        (int, int)? openingPair = curatedBossGear ? Utility.Random(3) switch
+        {
+            0 => (3, 6),  // Weapon damage and hit chance
+            1 => (3, 8),  // Weapon damage and swing speed
+            _ => (8, 14)  // Swing speed and mana leech
+        } : null;
+
         for (var i = 0; i < attributeCount; ++i)
         {
-            var random = GetWeightedUniqueRandom(weights);
+            var random = RollProperty(weights, i, openingPair);
 
             if (random == -1)
             {
@@ -1403,7 +1424,7 @@ public abstract partial class BaseRunicTool : BaseTool
 
     public static void ApplyAttributesTo(
         BaseJewel jewelry, bool isRunicTool, int luckChance, int attributeCount,
-        int min, int max
+        int min, int max, bool curatedBossGear = false
     )
     {
         m_IsRunicTool = isRunicTool;
@@ -1451,9 +1472,16 @@ public abstract partial class BaseRunicTool : BaseTool
             Core.SA && highTier ? 8 : 0     // 25: DamageEater
         ];
 
+        (int, int)? openingPair = curatedBossGear ? Utility.Random(3) switch
+        {
+            0 => (5, 7),   // Weapon damage and hit chance
+            1 => (17, 14), // Spell damage and lower mana cost
+            _ => (12, 13)  // Faster casting and cast recovery
+        } : null;
+
         for (var i = 0; i < attributeCount; ++i)
         {
-            var random = GetWeightedUniqueRandom(weights);
+            var random = RollProperty(weights, i, openingPair);
 
             if (random == -1)
             {

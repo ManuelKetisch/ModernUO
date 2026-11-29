@@ -118,6 +118,38 @@ namespace Server
 
         public static bool CheckLuck(int chance) => chance > Utility.Random(10000);
 
+        internal static bool RollDropChance(double chance, int luckChance)
+        {
+            if (chance >= 1.0)
+            {
+                return true;
+            }
+
+            if (chance <= 0.0)
+            {
+                return false;
+            }
+
+            if (Utility.RandomDouble() < chance)
+            {
+                return true;
+            }
+
+            if (!Core.AOS || luckChance <= 0)
+            {
+                return false;
+            }
+
+            if (CheckLuck(luckChance) && Utility.RandomDouble() < chance)
+            {
+                return true;
+            }
+
+            // High Luck earns a second independent retry. The usual Luck curve still governs the first.
+            var highLuckRetry = 2 * (Math.Clamp(luckChance, 4000, 9000) - 4000);
+            return highLuckRetry > 0 && CheckLuck(highLuckRetry) && Utility.RandomDouble() < chance;
+        }
+
         public void Generate(Mobile from, Container cont, bool spawning, int luckChance)
         {
             if (cont == null)
@@ -129,14 +161,7 @@ namespace Server
             {
                 var entry = m_Entries[i];
 
-                var shouldAdd = entry.Chance > Utility.Random(10000);
-
-                if (!shouldAdd && Core.AOS && CheckLuck(luckChance))
-                {
-                    shouldAdd = entry.Chance > Utility.Random(10000);
-                }
-
-                if (!shouldAdd)
+                if (!RollDropChance(entry.Chance / 10000.0, luckChance))
                 {
                     continue;
                 }
@@ -154,7 +179,8 @@ namespace Server
         }
 
         public static int GenerateDataDrivenLoot(
-            Mobile from, Container cont, bool spawning, int scalingTier = 0, string explicitLootTableId = null
+            Mobile from, Container cont, bool spawning, int scalingTier = 0, string explicitLootTableId = null,
+            int luckChance = 0
         )
         {
             if (spawning || cont == null)
@@ -169,7 +195,7 @@ namespace Server
                 BritanniaDataCatalog.TryGetLootTable(explicitLootTableId, out var explicitTable))
             {
                 rolledTables = new HashSet<string>(StringComparer.Ordinal) { explicitTable.Id };
-                dropped += GenerateDataDrivenTable(explicitTable, from, cont, scalingTier);
+                dropped += GenerateDataDrivenTable(explicitTable, from, cont, scalingTier, luckChance);
             }
 
             if (from != null)
@@ -183,7 +209,7 @@ namespace Server
                         continue;
                     }
 
-                    dropped += GenerateDataDrivenTable(table, from, cont, scalingTier);
+                    dropped += GenerateDataDrivenTable(table, from, cont, scalingTier, luckChance);
                 }
             }
 
@@ -191,7 +217,7 @@ namespace Server
         }
 
         public static int GenerateDataDrivenTable(
-            LootTableDef table, Mobile from, Container cont, int scalingTier = 0
+            LootTableDef table, Mobile from, Container cont, int scalingTier = 0, int luckChance = 0
         )
         {
             if (table == null || cont == null || table.Entries == null || table.Entries.Count == 0 || table.RollsMax <= 0)
@@ -230,7 +256,7 @@ namespace Server
                     continue;
                 }
 
-                if (pick.DropChance < 1.0 && Utility.RandomDouble() >= pick.DropChance)
+                if (!RollDropChance(pick.DropChance, luckChance))
                 {
                     continue;
                 }
@@ -417,6 +443,16 @@ namespace Server
             new LootPackItem(typeof(RandomTalisman), 35)
         ];
 
+        private static readonly LootPackItem[] _bossGear =
+        [
+            new LootPackItem(typeof(BaseWeapon), 276),
+            new LootPackItem(typeof(BaseRanged), 69),
+            new LootPackItem(typeof(BaseArmor), 397),
+            new LootPackItem(typeof(BaseShield), 52),
+            new LootPackItem(typeof(BaseJewel), 207),
+            new LootPackItem(typeof(Spellbook), 50)
+        ];
+
         public static readonly LootPack SePoor = new(
             [
                 new LootPackEntry(true, Gold, 100.00, "2d10+20"),
@@ -464,6 +500,16 @@ namespace Server
             ]
         );
 
+        private static readonly LootPack _seGreaterDragon = new(
+            [
+                new LootPackEntry(true, Gold, 100.00, "3d100+400"),
+                new LootPackEntry(false, AosMagicItemsFilthyRichType1, 90.00, 1, 4, 25, 80),
+                new LootPackEntry(false, AosMagicItemsFilthyRichType1, 90.00, 1, 4, 30, 85),
+                new LootPackEntry(false, _bossGear, 85.00, 1, 5, 65, 90) { CuratedBossGear = true },
+                new LootPackEntry(false, Instruments, 2.50, 1)
+            ]
+        );
+
         public static readonly LootPack SeUltraRich = new(
             [
                 new LootPackEntry(true, Gold, 100.00, "6d100+600"),
@@ -488,8 +534,8 @@ namespace Server
                 new LootPackEntry(false, AosMagicItemsUltraRich, 100.00, 1, 5, 50, 100),
                 new LootPackEntry(false, AosMagicItemsUltraRich, 100.00, 1, 5, 50, 100),
                 new LootPackEntry(false, AosMagicItemsUltraRich, 100.00, 1, 5, 50, 100),
-                new LootPackEntry(false, AosMagicItemsUltraRich, 100.00, 1, 5, 60, 100, 0.08),
-                new LootPackEntry(false, AosMagicItemsUltraRich, 100.00, 1, 5, 60, 100, 0.08),
+                new LootPackEntry(false, _bossGear, 100.00, 1, 5, 70, 100, 0.08) { CuratedBossGear = true },
+                new LootPackEntry(false, _bossGear, 100.00, 1, 5, 70, 100, 0.08) { CuratedBossGear = true },
                 new LootPackEntry(false, Instruments, 2.50, 1)
             ]
         );
@@ -664,6 +710,8 @@ namespace Server
         public static LootPack FilthyRich => Core.SE ? SeFilthyRich :
             Core.AOS ? AosFilthyRich : OldFilthyRich;
 
+        public static LootPack GreaterDragon => Core.SE ? _seGreaterDragon : FilthyRich;
+
         public static LootPack UltraRich => Core.SE ? SeUltraRich :
             Core.AOS ? AosUltraRich : OldUltraRich;
 
@@ -779,6 +827,8 @@ namespace Server
 
         public double ApexChance { get; set; }
 
+        public bool CuratedBossGear { get; init; }
+
         public LootPackItem[] Items { get; set; }
 
         private static bool IsInTokuno(Mobile m)
@@ -872,7 +922,7 @@ namespace Server
                 return null;
             }
 
-            if (item is BaseWeapon && Utility.Random(100) < 1)
+            if (!CuratedBossGear && item is BaseWeapon && Utility.Random(100) < 1)
             {
                 item.Delete();
                 return new FireHorn();
@@ -899,6 +949,11 @@ namespace Server
                         props = MaxProps;
                     }
 
+                    if (CuratedBossGear)
+                    {
+                        props = Math.Max(props, Math.Min(MaxProps, 4));
+                    }
+
                     if (ApexChance > 0.0)
                     {
                         var effectiveApexChance = ApexChance * (1.0 + Math.Clamp(luckChance / 5000.0, 0.0, 1.5));
@@ -913,7 +968,7 @@ namespace Server
 
                     if (item is BaseWeapon weapon)
                     {
-                        BaseRunicTool.ApplyAttributesTo(weapon, false, luckChance, props, min, max);
+                        BaseRunicTool.ApplyAttributesTo(weapon, false, luckChance, props, min, max, CuratedBossGear);
                     }
                     else if (item is BaseArmor armor)
                     {
@@ -921,7 +976,7 @@ namespace Server
                     }
                     else if (item is BaseJewel jewel)
                     {
-                        BaseRunicTool.ApplyAttributesTo(jewel, false, luckChance, props, min, max);
+                        BaseRunicTool.ApplyAttributesTo(jewel, false, luckChance, props, min, max, CuratedBossGear);
                     }
                     else if (item is BaseHat hat)
                     {

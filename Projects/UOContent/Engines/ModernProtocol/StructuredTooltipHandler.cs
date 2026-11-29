@@ -516,12 +516,9 @@ public static class StructuredTooltipHandler
         ref PooledRefList<TooltipStatEntry> stats
     )
     {
-        var notableAffixes = 0;
-        var totalResists = 0;
         var artifactRarity = 0;
         var weaponLevel = 0;
         var isExceptional = false;
-        var slayerCount = 0;
 
         // Tier 1: Weapon Core (0x0001..0x0010)
         if (item is BaseWeapon weapon)
@@ -584,13 +581,11 @@ public static class StructuredTooltipHandler
                 if (ranged.Balanced)
                 {
                     stats.Add(new TooltipStatEntry(TooltipStatId.WeaponBalanced, 1));
-                    notableAffixes++;
                 }
 
                 if (ranged.Velocity > 0)
                 {
                     stats.Add(new TooltipStatEntry(TooltipStatId.WeaponVelocity, ranged.Velocity));
-                    notableAffixes++;
                 }
             }
 
@@ -620,25 +615,23 @@ public static class StructuredTooltipHandler
         AddIfNonZero(ref stats, TooltipStatId.ColdResist, coldRes);
         AddIfNonZero(ref stats, TooltipStatId.PoisonResist, poisRes);
         AddIfNonZero(ref stats, TooltipStatId.EnergyResist, nrgyRes);
-        totalResists = Math.Max(0, physRes) + Math.Max(0, fireRes) + Math.Max(0, coldRes)
-            + Math.Max(0, poisRes) + Math.Max(0, nrgyRes);
 
         // Tier 3: Shared AosAttribute (0x0020..0x0037)
         if (item is IAosItem { Attributes: { IsEmpty: false } attrs })
         {
-            notableAffixes += AppendAosAttributes(ref stats, attrs);
+            AppendAosAttributes(ref stats, attrs);
         }
 
         // Tier 4: Weapon & Armor Attributes (0x0040..0x0054)
         if (item is BaseWeapon { WeaponAttributes: { IsEmpty: false } weaponAttrs })
         {
-            notableAffixes += AppendWeaponAttributes(ref stats, weaponAttrs);
+            AppendWeaponAttributes(ref stats, weaponAttrs);
         }
         else if (item is BaseArmor armor)
         {
             if (armor.ArmorAttributes is { IsEmpty: false } armorAttrs)
             {
-                notableAffixes += AppendArmorAttributes(ref stats, armorAttrs);
+                AppendArmorAttributes(ref stats, armorAttrs);
             }
 
             if (armor.Quality == ArmorQuality.Exceptional)
@@ -652,7 +645,7 @@ public static class StructuredTooltipHandler
         {
             if (clothing.ClothingAttributes is { IsEmpty: false } clothingAttrs)
             {
-                notableAffixes += AppendArmorAttributes(ref stats, clothingAttrs);
+                AppendArmorAttributes(ref stats, clothingAttrs);
             }
 
             if (clothing.Quality == ClothingQuality.Exceptional)
@@ -664,13 +657,7 @@ public static class StructuredTooltipHandler
         }
 
         // Tier 5: Durability, Metadata, Slayers, Excelsior & Traits (0x0070..0x007C)
-        AppendDurabilityAndMetadata(
-            item,
-            ref stats,
-            ref notableAffixes,
-            ref artifactRarity,
-            ref slayerCount
-        );
+        AppendDurabilityAndMetadata(item, ref stats);
 
         // Tier 6: Skill Bonuses (0x0100 + SkillName)
         var skillBonuses = GetSkillBonuses(item);
@@ -684,95 +671,81 @@ public static class StructuredTooltipHandler
                     if (tenths != 0)
                     {
                         stats.Add(new TooltipStatEntry(SkillBonusStatId(skill), tenths));
-                        notableAffixes++;
                     }
                 }
             }
         }
 
-        return ClassifyRarity(notableAffixes, totalResists, artifactRarity, weaponLevel, slayerCount, isExceptional);
+        return ClassifyRarity(item, artifactRarity, weaponLevel, isExceptional);
     }
 
-    private static int AppendAosAttributes(ref PooledRefList<TooltipStatEntry> stats, AosAttributes attrs)
+    private static void AppendAosAttributes(ref PooledRefList<TooltipStatEntry> stats, AosAttributes attrs)
     {
-        var count = 0;
-        count += AddAosStat(ref stats, TooltipStatId.RegenHits, attrs.RegenHits);
-        count += AddAosStat(ref stats, TooltipStatId.RegenStam, attrs.RegenStam);
-        count += AddAosStat(ref stats, TooltipStatId.RegenMana, attrs.RegenMana);
-        count += AddAosStat(ref stats, TooltipStatId.DefendChance, attrs.DefendChance);
-        count += AddAosStat(ref stats, TooltipStatId.AttackChance, attrs.AttackChance);
-        count += AddAosStat(ref stats, TooltipStatId.BonusStr, attrs.BonusStr);
-        count += AddAosStat(ref stats, TooltipStatId.BonusDex, attrs.BonusDex);
-        count += AddAosStat(ref stats, TooltipStatId.BonusInt, attrs.BonusInt);
-        count += AddAosStat(ref stats, TooltipStatId.BonusHits, attrs.BonusHits);
-        count += AddAosStat(ref stats, TooltipStatId.BonusStam, attrs.BonusStam);
-        count += AddAosStat(ref stats, TooltipStatId.BonusMana, attrs.BonusMana);
-        count += AddAosStat(ref stats, TooltipStatId.WeaponDamage, attrs.WeaponDamage);
-        count += AddAosStat(ref stats, TooltipStatId.WeaponSpeed, attrs.WeaponSpeed);
-        count += AddAosStat(ref stats, TooltipStatId.SpellDamage, attrs.SpellDamage);
-        count += AddAosStat(ref stats, TooltipStatId.CastRecovery, attrs.CastRecovery);
-        count += AddAosStat(ref stats, TooltipStatId.CastSpeed, attrs.CastSpeed);
-        count += AddAosStat(ref stats, TooltipStatId.LowerManaCost, attrs.LowerManaCost);
-        count += AddAosStat(ref stats, TooltipStatId.LowerRegCost, attrs.LowerRegCost);
-        count += AddAosStat(ref stats, TooltipStatId.ReflectPhysical, attrs.ReflectPhysical);
-        count += AddAosStat(ref stats, TooltipStatId.EnhancePotions, attrs.EnhancePotions);
-        count += AddAosStat(ref stats, TooltipStatId.Luck, attrs.Luck);
-        count += AddAosStat(ref stats, TooltipStatId.SpellChanneling, attrs.SpellChanneling != 0 ? 1 : 0);
-        count += AddAosStat(ref stats, TooltipStatId.NightSight, attrs.NightSight != 0 ? 1 : 0);
+        AddIfNonZero(ref stats, TooltipStatId.RegenHits, attrs.RegenHits);
+        AddIfNonZero(ref stats, TooltipStatId.RegenStam, attrs.RegenStam);
+        AddIfNonZero(ref stats, TooltipStatId.RegenMana, attrs.RegenMana);
+        AddIfNonZero(ref stats, TooltipStatId.DefendChance, attrs.DefendChance);
+        AddIfNonZero(ref stats, TooltipStatId.AttackChance, attrs.AttackChance);
+        AddIfNonZero(ref stats, TooltipStatId.BonusStr, attrs.BonusStr);
+        AddIfNonZero(ref stats, TooltipStatId.BonusDex, attrs.BonusDex);
+        AddIfNonZero(ref stats, TooltipStatId.BonusInt, attrs.BonusInt);
+        AddIfNonZero(ref stats, TooltipStatId.BonusHits, attrs.BonusHits);
+        AddIfNonZero(ref stats, TooltipStatId.BonusStam, attrs.BonusStam);
+        AddIfNonZero(ref stats, TooltipStatId.BonusMana, attrs.BonusMana);
+        AddIfNonZero(ref stats, TooltipStatId.WeaponDamage, attrs.WeaponDamage);
+        AddIfNonZero(ref stats, TooltipStatId.WeaponSpeed, attrs.WeaponSpeed);
+        AddIfNonZero(ref stats, TooltipStatId.SpellDamage, attrs.SpellDamage);
+        AddIfNonZero(ref stats, TooltipStatId.CastRecovery, attrs.CastRecovery);
+        AddIfNonZero(ref stats, TooltipStatId.CastSpeed, attrs.CastSpeed);
+        AddIfNonZero(ref stats, TooltipStatId.LowerManaCost, attrs.LowerManaCost);
+        AddIfNonZero(ref stats, TooltipStatId.LowerRegCost, attrs.LowerRegCost);
+        AddIfNonZero(ref stats, TooltipStatId.ReflectPhysical, attrs.ReflectPhysical);
+        AddIfNonZero(ref stats, TooltipStatId.EnhancePotions, attrs.EnhancePotions);
+        AddIfNonZero(ref stats, TooltipStatId.Luck, attrs.Luck);
+        AddIfNonZero(ref stats, TooltipStatId.SpellChanneling, attrs.SpellChanneling != 0 ? 1 : 0);
+        AddIfNonZero(ref stats, TooltipStatId.NightSight, attrs.NightSight != 0 ? 1 : 0);
         AddIfNonZero(ref stats, TooltipStatId.IncreasedKarmaLoss, attrs.IncreasedKarmaLoss);
-        return count;
     }
 
-    private static int AppendWeaponAttributes(ref PooledRefList<TooltipStatEntry> stats, AosWeaponAttributes attrs)
+    private static void AppendWeaponAttributes(ref PooledRefList<TooltipStatEntry> stats, AosWeaponAttributes attrs)
     {
-        var count = 0;
-        count += AddAosStat(ref stats, TooltipStatId.LowerStatReq, attrs.LowerStatReq);
-        count += AddAosStat(ref stats, TooltipStatId.SelfRepair, attrs.SelfRepair);
-        count += AddAosStat(ref stats, TooltipStatId.HitLeechHits, attrs.HitLeechHits);
-        count += AddAosStat(ref stats, TooltipStatId.HitLeechStam, attrs.HitLeechStam);
-        count += AddAosStat(ref stats, TooltipStatId.HitLeechMana, attrs.HitLeechMana);
-        count += AddAosStat(ref stats, TooltipStatId.HitLowerAttack, attrs.HitLowerAttack);
-        count += AddAosStat(ref stats, TooltipStatId.HitLowerDefend, attrs.HitLowerDefend);
-        count += AddAosStat(ref stats, TooltipStatId.HitMagicArrow, attrs.HitMagicArrow);
-        count += AddAosStat(ref stats, TooltipStatId.HitHarm, attrs.HitHarm);
-        count += AddAosStat(ref stats, TooltipStatId.HitFireball, attrs.HitFireball);
-        count += AddAosStat(ref stats, TooltipStatId.HitLightning, attrs.HitLightning);
-        count += AddAosStat(ref stats, TooltipStatId.HitDispel, attrs.HitDispel);
-        count += AddAosStat(ref stats, TooltipStatId.HitColdArea, attrs.HitColdArea);
-        count += AddAosStat(ref stats, TooltipStatId.HitFireArea, attrs.HitFireArea);
-        count += AddAosStat(ref stats, TooltipStatId.HitPoisonArea, attrs.HitPoisonArea);
-        count += AddAosStat(ref stats, TooltipStatId.HitEnergyArea, attrs.HitEnergyArea);
-        count += AddAosStat(ref stats, TooltipStatId.HitPhysicalArea, attrs.HitPhysicalArea);
-        count += AddAosStat(ref stats, TooltipStatId.UseBestSkill, attrs.UseBestSkill != 0 ? 1 : 0);
+        AddIfNonZero(ref stats, TooltipStatId.LowerStatReq, attrs.LowerStatReq);
+        AddIfNonZero(ref stats, TooltipStatId.SelfRepair, attrs.SelfRepair);
+        AddIfNonZero(ref stats, TooltipStatId.HitLeechHits, attrs.HitLeechHits);
+        AddIfNonZero(ref stats, TooltipStatId.HitLeechStam, attrs.HitLeechStam);
+        AddIfNonZero(ref stats, TooltipStatId.HitLeechMana, attrs.HitLeechMana);
+        AddIfNonZero(ref stats, TooltipStatId.HitLowerAttack, attrs.HitLowerAttack);
+        AddIfNonZero(ref stats, TooltipStatId.HitLowerDefend, attrs.HitLowerDefend);
+        AddIfNonZero(ref stats, TooltipStatId.HitMagicArrow, attrs.HitMagicArrow);
+        AddIfNonZero(ref stats, TooltipStatId.HitHarm, attrs.HitHarm);
+        AddIfNonZero(ref stats, TooltipStatId.HitFireball, attrs.HitFireball);
+        AddIfNonZero(ref stats, TooltipStatId.HitLightning, attrs.HitLightning);
+        AddIfNonZero(ref stats, TooltipStatId.HitDispel, attrs.HitDispel);
+        AddIfNonZero(ref stats, TooltipStatId.HitColdArea, attrs.HitColdArea);
+        AddIfNonZero(ref stats, TooltipStatId.HitFireArea, attrs.HitFireArea);
+        AddIfNonZero(ref stats, TooltipStatId.HitPoisonArea, attrs.HitPoisonArea);
+        AddIfNonZero(ref stats, TooltipStatId.HitEnergyArea, attrs.HitEnergyArea);
+        AddIfNonZero(ref stats, TooltipStatId.HitPhysicalArea, attrs.HitPhysicalArea);
+        AddIfNonZero(ref stats, TooltipStatId.UseBestSkill, attrs.UseBestSkill != 0 ? 1 : 0);
 
         if (attrs.MageWeapon > 0)
         {
             var penalty = Math.Clamp(30 - attrs.MageWeapon, 0, 29);
             stats.Add(new TooltipStatEntry(TooltipStatId.MageWeapon, penalty));
-            count++;
         }
 
         AddIfNonZero(ref stats, TooltipStatId.DurabilityBonus, attrs.DurabilityBonus);
-        return count;
     }
 
-    private static int AppendArmorAttributes(ref PooledRefList<TooltipStatEntry> stats, AosArmorAttributes attrs)
+    private static void AppendArmorAttributes(ref PooledRefList<TooltipStatEntry> stats, AosArmorAttributes attrs)
     {
-        var count = 0;
-        count += AddAosStat(ref stats, TooltipStatId.LowerStatReq, attrs.LowerStatReq);
-        count += AddAosStat(ref stats, TooltipStatId.SelfRepair, attrs.SelfRepair);
+        AddIfNonZero(ref stats, TooltipStatId.LowerStatReq, attrs.LowerStatReq);
+        AddIfNonZero(ref stats, TooltipStatId.SelfRepair, attrs.SelfRepair);
         AddIfNonZero(ref stats, TooltipStatId.DurabilityBonus, attrs.DurabilityBonus);
-        count += AddAosStat(ref stats, TooltipStatId.MageArmor, attrs.MageArmor != 0 ? 1 : 0);
-        return count;
+        AddIfNonZero(ref stats, TooltipStatId.MageArmor, attrs.MageArmor != 0 ? 1 : 0);
     }
 
-    private static void AppendDurabilityAndMetadata(
-        Item item,
-        ref PooledRefList<TooltipStatEntry> stats,
-        ref int notableAffixes,
-        ref int artifactRarity,
-        ref int slayerCount
-    )
+    private static void AppendDurabilityAndMetadata(Item item, ref PooledRefList<TooltipStatEntry> stats)
     {
         if (item is BaseWeapon weapon)
         {
@@ -852,26 +825,22 @@ public static class StructuredTooltipHandler
             {
                 var cliloc = killer.Name?.Number ?? 0;
                 stats.Add(new TooltipStatEntry(TooltipStatId.TalismanKiller, killer.Amount, cliloc));
-                notableAffixes++;
             }
 
             if (talisman.Protection is { IsEmpty: false } prot && prot.Amount != 0)
             {
                 var cliloc = prot.Name?.Number ?? 0;
                 stats.Add(new TooltipStatEntry(TooltipStatId.TalismanProtection, prot.Amount, cliloc));
-                notableAffixes++;
             }
 
             if (talisman.ExceptionalBonus > 0)
             {
                 stats.Add(new TooltipStatEntry(TooltipStatId.TalismanExceptional, talisman.ExceptionalBonus));
-                notableAffixes++;
             }
 
             if (talisman.SuccessBonus > 0)
             {
                 stats.Add(new TooltipStatEntry(TooltipStatId.TalismanSuccess, talisman.SuccessBonus));
-                notableAffixes++;
             }
         }
 
@@ -883,8 +852,6 @@ public static class StructuredTooltipHandler
                 if (entry != null)
                 {
                     stats.Add(new TooltipStatEntry(TooltipStatId.Slayer, entry.Title));
-                    slayerCount++;
-                    notableAffixes++;
                 }
             }
 
@@ -894,8 +861,6 @@ public static class StructuredTooltipHandler
                 if (entry != null)
                 {
                     stats.Add(new TooltipStatEntry(TooltipStatId.Slayer, entry.Title));
-                    slayerCount++;
-                    notableAffixes++;
                 }
             }
         }
@@ -913,41 +878,28 @@ public static class StructuredTooltipHandler
             _ => null
         };
 
-    private static TooltipRarity ClassifyRarity(
-        int notableAffixes,
-        int totalResists,
-        int artifactRarity,
-        int weaponLevel,
-        int slayerCount,
-        bool isExceptional
-    )
+    private static TooltipRarity ClassifyRarity(Item item, int artifactRarity, int weaponLevel, bool isExceptional)
     {
         if (artifactRarity >= 15 || weaponLevel >= 80)
         {
             return TooltipRarity.Mythic;
         }
 
-        if (artifactRarity >= 10 || weaponLevel >= 50 || slayerCount >= 2)
+        var strength = ItemRarity.GetRarity(item) switch
         {
-            return TooltipRarity.Legendary;
-        }
+            MagicItemRarity.LegendaryArtifact                                     => TooltipRarity.Legendary,
+            MagicItemRarity.LesserArtifact or MagicItemRarity.GreaterArtifact or
+            MagicItemRarity.MajorArtifact or MagicItemRarity.MajorMagicItem         => TooltipRarity.Epic,
+            MagicItemRarity.LesserMagicItem or MagicItemRarity.GreaterMagicItem    => TooltipRarity.Rare,
+            MagicItemRarity.MinorMagicItem                                       => TooltipRarity.Uncommon,
+            _                                                                    => TooltipRarity.Common
+        };
 
-        if (artifactRarity is >= 1 and <= 9 || notableAffixes >= 5 || totalResists >= 45 || weaponLevel >= 20 || slayerCount >= 1)
-        {
-            return TooltipRarity.Epic;
-        }
+        var provenance = artifactRarity >= 10 || weaponLevel >= 50 ? TooltipRarity.Legendary :
+            artifactRarity > 0 || weaponLevel >= 20 || ItemRarity.IsFixedArtifact(item) ? TooltipRarity.Epic :
+            isExceptional ? TooltipRarity.Uncommon : TooltipRarity.Common;
 
-        if (notableAffixes >= 3 || totalResists >= 25)
-        {
-            return TooltipRarity.Rare;
-        }
-
-        if (notableAffixes >= 1 || totalResists >= 10 || isExceptional)
-        {
-            return TooltipRarity.Uncommon;
-        }
-
-        return TooltipRarity.Common;
+        return strength >= provenance ? strength : provenance;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -957,17 +909,5 @@ public static class StructuredTooltipHandler
         {
             stats.Add(new TooltipStatEntry(id, value));
         }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int AddAosStat(ref PooledRefList<TooltipStatEntry> stats, TooltipStatId id, int value)
-    {
-        if (value != 0)
-        {
-            stats.Add(new TooltipStatEntry(id, value));
-            return 1;
-        }
-
-        return 0;
     }
 }

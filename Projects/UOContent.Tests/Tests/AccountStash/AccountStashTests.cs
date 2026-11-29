@@ -385,7 +385,8 @@ public sealed class AccountStashTests
         Assert.Equal(blade.Serial.Value, snap1.ItemSerial);
         Assert.Equal(1u, snap1.RevisionSeq);
         Assert.Equal(TooltipSlotKind.OneHandedWeapon, snap1.SlotKind);
-        Assert.Equal(TooltipRarity.Epic, snap1.Rarity);
+        Assert.Equal(MagicItemRarity.LegendaryArtifact, ItemRarity.GetRarity(blade));
+        Assert.Equal(TooltipRarity.Legendary, snap1.Rarity);
         Assert.True(snap1.Stats.Count >= 20);
         Assert.Contains(snap1.Stats, s => s.StatId == TooltipStatId.WeaponDamage && s.Value == 45);
         Assert.Contains(snap1.Stats, s => s.StatId == TooltipStatId.HitLightning && s.Value == 50);

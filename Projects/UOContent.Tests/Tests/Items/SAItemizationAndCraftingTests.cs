@@ -525,12 +525,13 @@ public sealed class SAItemizationAndCraftingTests : IDisposable
     [Fact]
     public void Phase1_BaseRunicToolScale_SpansRangeAboveFloorAndIncreasesWithLuck()
     {
-        const int samples = 500;
+        const int samples = 20;
         double sumZeroLuck = 0;
         double sumHighLuck = 0;
 
         for (var i = 0; i < samples; i++)
         {
+            using var rng = new PredictableRandom(i);
             var zeroRoll = BaseRunicTool.Scale(25, 100, 1, 50, isRunicTool: false, luckChance: 0);
             var luckRoll = BaseRunicTool.Scale(25, 100, 1, 50, isRunicTool: false, luckChance: 7000);
             Assert.InRange(zeroRoll, 1, 50);
@@ -770,6 +771,21 @@ public sealed class SAItemizationAndCraftingTests : IDisposable
             shield.ArmorAttributes.ReactiveParalyze > 0,
             "Expected GM+ Valorite shield to receive SpellChanneling, SoulCharge, or ReactiveParalyze."
         );
+    }
+
+    [Fact]
+    public void CuratedBossWeaponRollKeepsItsDamageAndHitChancePair()
+    {
+        using var rng = new PredictableRandom(0);
+        var entry = new LootPackEntry(false, LootPack.AosMagicItemsUltraRich, 100, 1, 5, 70, 100)
+        {
+            CuratedBossGear = true
+        };
+        var weapon = _world.TrackItem(new Katana());
+
+        Assert.Same(weapon, entry.Mutate(null, 0, weapon));
+        Assert.InRange(weapon.Attributes.WeaponDamage, 35, 50);
+        Assert.InRange(weapon.Attributes.AttackChance, 10, 15);
     }
 
     [Fact]

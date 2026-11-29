@@ -5737,7 +5737,7 @@ namespace Server.Mobiles
                         AddItem(backpack);
                     }
 
-                    LootPack.GenerateDataDrivenLoot(this, backpack, spawning, scalingTier, explicitTableId);
+                    LootPack.GenerateDataDrivenLoot(this, backpack, spawning, scalingTier, explicitTableId, m_KillersLuck);
                 }
             }
 
