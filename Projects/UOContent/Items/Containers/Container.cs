@@ -1,3 +1,4 @@
+using System;
 using ModernUO.Serialization;
 using Server.Collections;
 using Server.ContextMenus;
@@ -258,7 +259,8 @@ public partial class Backpack : BaseContainer, IDyable
             if (Parent is PlayerMobile pm && pm.Backpack == this)
             {
                 var baseMax = Core.ML ? 550 : base.DefaultMaxWeight;
-                return baseMax + BritanniaEconomyState.GetBonusBackpackWeight(pm);
+                var capacity = baseMax + BritanniaEconomyState.GetBonusBackpackWeight(pm);
+                return SoloProgression.AppliesTo(pm) ? Math.Max(capacity, pm.MaxWeight) : capacity;
             }
 
             if (Core.ML && Parent is Mobile m && m.Player && m.Backpack == this)

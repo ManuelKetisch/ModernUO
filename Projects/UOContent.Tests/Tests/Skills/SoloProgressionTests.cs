@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using Server.Engines.BritanniaEconomy;
 using Server.Items;
 using Server.Misc;
 using Server.Mobiles;
@@ -122,6 +123,45 @@ public class SoloProgressionTests : IDisposable
             ServerConfiguration.SetSetting("progression.soloEnabled", false);
             SoloProgression.Configure();
             Assert.Equal((175, 175, 175), (player.Str, player.Dex, player.Int));
+        }
+        finally
+        {
+            Core.Expansion = expansion;
+        }
+    }
+
+    [Fact]
+    public void EquippedBackpackAcceptsWeightUpToTheSoloCarryCapacity()
+    {
+        var expansion = Core.Expansion;
+        try
+        {
+            Core.Expansion = Expansion.EJ;
+            var player = _world.NewPlayer();
+            player.Race = Race.Human;
+            var pack = _world.TrackItem(new Backpack());
+            player.AddItem(pack);
+            Assert.Equal(550, pack.MaxWeight);
+
+            player.RawStr = 225;
+            player.AddStatMod(new StatMod(StatType.Str, "Test equipment", 5, TimeSpan.Zero));
+            Assert.Equal(905, player.MaxWeight);
+            var load = _world.TrackItem(new Item(0x1F14)
+            {
+                Weight = player.MaxWeight - Mobile.BodyWeight - player.TotalWeight
+            });
+
+            Assert.True(pack.TryDropItem(player, load, false));
+            Assert.Equal(905, Mobile.BodyWeight + player.TotalWeight);
+            Assert.Equal(905, pack.MaxWeight);
+            Assert.True(BritanniaEconomyState.TryAddBonusBackpackWeight(player));
+            Assert.Equal(930, player.MaxWeight);
+            Assert.Equal(930, pack.MaxWeight);
+            Assert.Equal(1600, _world.TrackItem(new StrongBackpack()).MaxWeight);
+
+            ServerConfiguration.SetSetting("progression.soloEnabled", false);
+            SoloProgression.Configure();
+            Assert.Equal(575, pack.MaxWeight);
         }
         finally
         {
