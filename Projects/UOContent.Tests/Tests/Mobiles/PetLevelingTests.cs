@@ -1,5 +1,10 @@
 using System;
+using System.Buffers;
+using System.Buffers.Binary;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using Server;
 using Server.Collections;
 using Server.ContextMenus;
@@ -220,6 +225,26 @@ public class PetLevelingTests : IDisposable
             owner.NetState = null;
             state.Mobile = null;
         }
+    }
+
+    [Theory]
+    [InlineData(0, 1061643)]
+    [InlineData(58, 1049600)]
+    [InlineData(100, 1049605)]
+    public void TrainingGumpShowsCurrentLoyalty(int loyalty, int expectedCliloc)
+    {
+        var (_, pet) = NewPet();
+        pet.Loyalty = loyalty;
+        var gump = new PetProgressionGump(pet);
+        var writer = new SpanWriter(new byte[8192]);
+        gump.Compile(ref writer);
+
+        // The layout section starts after the 19-byte packet header and two 4-byte size fields.
+        var packedSize = BinaryPrimitives.ReadInt32BigEndian(writer.Span[19..]) - 4;
+        using var input = new MemoryStream(writer.Span.Slice(27, packedSize).ToArray());
+        using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+        using var layout = new StreamReader(zlib, Encoding.ASCII);
+        Assert.Contains($" {expectedCliloc} ", layout.ReadToEnd());
     }
 
     [Fact]

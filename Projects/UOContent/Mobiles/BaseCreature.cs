@@ -534,6 +534,8 @@ namespace Server.Mobiles
         [SerializedCommandProperty(AccessLevel.GameMaster)]
         private int _loyalty;
 
+        internal int LoyaltyRatingCliloc => !Controlled || Loyalty == 0 ? 1061643 : 1049595 + Loyalty / 10;
+
         private bool ShouldSerializeLoyalty() => _loyalty != MaxLoyalty;
 
         private int LoyaltyDefaultValue() => MaxLoyalty;

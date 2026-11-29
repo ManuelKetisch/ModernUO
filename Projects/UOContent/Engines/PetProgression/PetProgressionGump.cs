@@ -52,6 +52,8 @@ internal sealed class PetProgressionGump(BaseCreature pet) : DynamicGump(80, 70)
         builder.AddLabel(24, 18, TextHue, $"{pet.Name} — Pet training");
         builder.AddLabel(24, 44, TextHue, $"Level {pet.PetLevel} / {pet.PetMaxLevel}    Generation {pet.PetGeneration}    {sex}");
         builder.AddLabel(366, 44, TextHue, $"Ability points: {pet.PetAbilityPoints}");
+        builder.AddLabel(366, 66, TextHue, "Loyalty:");
+        builder.AddHtmlLocalized(425, 66, 200, 24, pet.LoyaltyRatingCliloc, 0x7FFF);
 
         var next = pet.PetExperienceForNextLevel;
         if (next == 0 && pet.CanPausePetAtBreedingLimit && pet.PetBreedingPauseEnabled)

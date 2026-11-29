@@ -176,7 +176,7 @@ namespace Server.SkillHandlers
                     y,
                     160,
                     18,
-                    !c.Controlled || c.Loyalty == 0 ? 1061643 : 1049595 + c.Loyalty / 10,
+                    c.LoyaltyRatingCliloc,
                     LabelColor
                 );
             }
@@ -384,7 +384,7 @@ namespace Server.SkillHandlers
                     240,
                     160,
                     18,
-                    !c.Controlled || c.Loyalty == 0 ? 1061643 : 1049595 + c.Loyalty / 10,
+                    c.LoyaltyRatingCliloc,
                     LabelColor
                 );
             }
