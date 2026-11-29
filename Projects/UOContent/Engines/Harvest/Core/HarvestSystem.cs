@@ -201,6 +201,12 @@ namespace Server.Engines.Harvest
                             }
                         }
 
+                        if (!MiningRoute.CanReceiveOre(from, tool, toHarvest, item))
+                        {
+                            item.Delete();
+                            return;
+                        }
+
                         bank.Consume(item.Amount, from);
 
                         if (Give(from, item, def.PlaceAtFeetIfFull))
